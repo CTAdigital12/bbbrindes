@@ -194,6 +194,11 @@ section.sec{padding:56px 0 8px}
    revelando a foto real do produto embaixo (pedido da Joy 27/10, invertido). */
 .card .ph img.alt{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:1;filter:none;transition:opacity .4s}
 .card:hover .ph img.alt{opacity:0;transform:none}
+/* Produto que so tem imagemAmbientada (sem foto real na galeria): a unica imagem
+   PREENCHE o painel (cover), igual ao repouso de um card com mockup, e NAO encolhe
+   nem gira no hover (nao ha foto embaixo pra revelar). */
+.card .ph img.fill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:none}
+.card:hover .ph img.fill{transform:none}
 .card .tags{position:absolute;top:12px;left:12px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}
 .card .tags .chip{height:24px;font-size:11px;padding:0 10px}
 .card .qv{position:absolute;top:12px;right:12px;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.92);display:grid;place-items:center;color:var(--deep);opacity:0;transform:translateY(-4px);transition:.2s;z-index:2;box-shadow:var(--sh-1)}

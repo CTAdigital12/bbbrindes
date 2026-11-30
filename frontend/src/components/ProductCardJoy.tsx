@@ -81,6 +81,12 @@ export default function ProductCardJoy({
     produto.imagemAmbientada && produto.imagens?.[0]
       ? imgSrc(produto.imagemAmbientada)
       : "";
+  // Produto que so tem imagemAmbientada (sem foto real na galeria): nao ha camada
+  // .alt (fotoMockup fica vazio), entao a ambientada cai na camada BASE. Sem este
+  // flag ela herdaria o 68%x72% contain (pequena, com moldura). Espelha EXATAMENTE
+  // a truthiness de fotoMockup (campos crus, nao o imgSrc), so que invertida: quando
+  // NAO ha foto real mas HA ambientada, marca a base com .fill para preencher (cover).
+  const soAmbientada = !produto.imagens?.[0] && !!produto.imagemAmbientada;
   const categoria = produto.categoria ? nomeCategoria(produto.categoria) : "";
   const eco = (produto.tags ?? []).includes("ecologico");
   const novo = (produto.destaques ?? []).includes("lancamento");
@@ -95,7 +101,12 @@ export default function ProductCardJoy({
         <Link href={href} className="ph" aria-label={produto.nome}>
           {fotoReal ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={fotoReal} alt={produto.nome} loading="lazy" />
+            <img
+              src={fotoReal}
+              alt={produto.nome}
+              loading="lazy"
+              className={soAmbientada ? "fill" : undefined}
+            />
           ) : (
             // Produto sem foto real (gap de cadastro): no lugar do painel vazio,
             // um placeholder neutro e discreto. Icone de caixa (coerente com
