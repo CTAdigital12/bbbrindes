@@ -173,7 +173,7 @@ export default function Header({ config, campanhas }: { config: SiteConfig; camp
               {campanhas.find((c) => c.slug === "natal")?.nome}
             </Link> : null}
             <span className="inst">
-              {INST.filter((i) => ["/quem-somos", "/cases", "/blog"].includes(i.href)).map((i) => (
+              {INST.filter((i) => ["/quem-somos"].includes(i.href)).map((i) => (
                 <Link key={i.href} href={i.href} className={pathname === i.href ? "on" : undefined}>
                   {i.label}
                 </Link>
