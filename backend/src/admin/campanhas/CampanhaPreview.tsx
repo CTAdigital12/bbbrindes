@@ -33,7 +33,17 @@ export function CampanhaPreview({ campanha }: { campanha: CampanhaDraft }) {
     <div style={{ marginTop: 12 }}>
       <span className="help" style={{ display: 'block', marginBottom: 4 }}>Imagem enviada (completa) · recomendado {CAMPANHA_IMG_DIM}</span>
       {img
-        ? <img src={img} alt={imagem?.alt || 'Imagem da campanha'} style={{ display: 'block', width: '100%', borderRadius: 10, border: '1px solid rgba(0,0,0,.08)' }} />
+        // Previa estilo HERO: mostra a arte COMPLETA (sem corte) com o titulo sobreposto,
+        // espelhando o .chero do site (imagem de fundo + scrim escuro na esquerda pra
+        // legibilidade + chip lime + titulo e chamada em branco). Atualiza ao vivo pelo state.
+        ? <div className="bb-camp-hero">
+            <img className="bb-camp-hero-img" src={img} alt={imagem?.alt || 'Imagem da campanha'} />
+            <div className="bb-camp-hero-ov">
+              {campanha.mes ? <span className="bb-camp-hero-chip">Campanha · {campanha.mes}</span> : null}
+              <p className="bb-camp-hero-ti">{tituloCapa}</p>
+              <p className="bb-camp-hero-ch">{campanha.chamada || 'Brindes selecionados para a data, com a sua marca aplicada. Monte seu orçamento.'}</p>
+            </div>
+          </div>
         : <div style={{ display: 'grid', placeItems: 'center', height: 120, borderRadius: 10, border: '1px dashed rgba(0,0,0,.18)', color: 'var(--muted, #8a8a8a)', fontSize: 12.5, textAlign: 'center', padding: 12 }}>Sem imagem. Envie uma arte de {CAMPANHA_IMG_DIM} com o produto à direita.</div>}
     </div>
     <div className="bb-camp-landing">
