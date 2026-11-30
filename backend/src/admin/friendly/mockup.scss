@@ -444,6 +444,7 @@ tr.over td{box-shadow:inset 0 2px 0 var(--focus)}
 .bb-camp-nome{position:absolute;left:14px;bottom:14px;z-index:2;background:#1f5a44;color:#eafff0;font-weight:700;font-size:13px;border-radius:999px;padding:5px 12px;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bb-camp-landing{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:6px;box-shadow:var(--sh)}
 .bb-camp-sec{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.bb-camp-titulo{margin:0;font-size:16px;font-weight:800;line-height:1.25;color:var(--ink)}
 .bb-camp-chamada{margin:0;font-size:14px;font-weight:600;color:var(--ink)}
 .bb-camp-texto{margin:0;font-size:12.5px;color:var(--muted);white-space:pre-wrap;max-height:160px;overflow:auto}
 .bb-camp-texto.bb-camp-empty{font-style:italic}

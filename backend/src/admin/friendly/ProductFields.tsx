@@ -22,7 +22,6 @@ function General(props: FieldProps) {
     <div className="fld"><label htmlFor="bb-descricao">Descrição</label><textarea id="bb-descricao" rows={6} disabled={disabled} value={plainText(product.descricaoCompleta)} onChange={e => change('descricaoCompleta', richText(e.target.value))} /></div>
     <div className="row2"><ProductField {...props} field="codigoSite" label="Código do produto" /><ProductField {...props} field="quantidadeMinima" label="Quantidade mínima" type="number" /></div>
     <label className="bb-check"><input type="checkbox" checked={Boolean(product.ecologico)} disabled={disabled} onChange={e => change('ecologico', e.target.checked)} />Produto ecológico</label>
-    <div className="fld"><span className="lbl">Fotos</span><ProductGallery images={product.imagens ?? []} onChange={images => change('imagens', images)} disabled={disabled} /></div>
     <details className="adv"><summary>Mais informações do produto</summary><ProductField {...props} field="descricaoCurta" label="Descrição curta" multiline />
       {(['beneficios', 'idealPara', 'diferenciais'] as const).map((field, index) => <div className="fld" key={field}><label htmlFor={`bb-${field}`}>{['Principais benefícios', 'Ideal para', 'Diferenciais BB Brindes'][index]}</label><textarea id={`bb-${field}`} value={(product[field] ?? []).join('\n')} onChange={e => change(field, e.target.value.split('\n'))} disabled={disabled} /><span className="help">Uma informação por linha.</span></div>)}
     </details><ProductPlacement {...props} />

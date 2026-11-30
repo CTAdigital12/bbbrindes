@@ -18,6 +18,11 @@ export function CampanhaPreview({ campanha }: { campanha: CampanhaDraft }) {
   const texto = plainText(campanha.conteudo)
   const produtos = produtosSelecionados(campanha)
   const total = produtoIDs(campanha).length
+  // Titulo da capa/pagina: espelha o h1 do hero do site (.chero), que usa
+  // `tituloPagina` e, quando vazio, cai no automatico "Brindes para {nome}".
+  // Campanhas ja no ar tem tituloPagina vazio; aqui mostra o mesmo texto que o
+  // site renderiza, e atualiza ao vivo conforme a pessoa digita.
+  const tituloCapa = campanha.tituloPagina?.trim() || `Brindes para ${campanha.nome?.trim() || '(nome da campanha)'}`
   return <div className="bb-camp-preview">
     <div className="bb-camp-preview-bar"><b>Prévia</b><span className="help">Ilustrativa. Confira o site após publicar.</span></div>
     <div className="bb-camp-tile" style={img ? undefined : { background: '#004431' }}>
@@ -33,6 +38,7 @@ export function CampanhaPreview({ campanha }: { campanha: CampanhaDraft }) {
     </div>
     <div className="bb-camp-landing">
       <span className="bb-camp-sec">Página da campanha</span>
+      <p className="bb-camp-titulo">{tituloCapa}</p>
       {campanha.chamada ? <p className="bb-camp-chamada">{campanha.chamada}</p> : null}
       {texto ? <p className="bb-camp-texto">{texto}</p> : <p className="bb-camp-texto bb-camp-empty">Sem texto da página ainda.</p>}
       <span className="bb-camp-prod">{total} produto(s) em destaque</span>
