@@ -14,13 +14,15 @@ import Icon from "@/components/Icon";
 // Pagina de orcamento espelhando a funcao orcamento() do mockup funcional da
 // Joy, com as classes verbatim do design-system.css (.empty, .ptitle, .orc, .list, .oi,
 // .step, .warn, .steps, .stp, .form, .fld, .row2, .secure). Carrinho de
-// ORCAMENTO: sem preco nem pagamento. A quantidade usa passo de 100 (stepper) e
-// o minimo B2B e 500 unidades (aviso quando abaixo). O envio faz POST em
-// /api/orcamento (FB-7); so no sucesso salva o snapshot em "bbbrindes:ultimo-pedido",
-// limpa o carrinho e vai para a confirmacao. Na falha mantem o carrinho e oferece
-// o WhatsApp, para nao perder o lead.
+// ORCAMENTO: sem preco nem pagamento. O minimo e POR PRODUTO (item.quantidadeMinima,
+// gravado no ADD), com fallback 100 para item antigo do localStorage sem o campo
+// (aviso quando abaixo). O envio faz POST em /api/orcamento (FB-7); so no sucesso
+// salva o snapshot em "bbbrindes:ultimo-pedido", limpa o carrinho e vai para a
+// confirmacao. Na falha mantem o carrinho e oferece o WhatsApp, para nao perder o lead.
 
-const MIN_QTD = 500;
+// Minimo de fallback quando o item do carrinho nao carrega quantidadeMinima
+// (item salvo antes desta mudanca). O minimo real vem do proprio item.
+const MIN_PADRAO = 100;
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 
 // Base do backend (mesmo padrao de lib/payload.ts): em producao a var e inlinada
@@ -183,10 +185,12 @@ export default function OrcamentoPage() {
             {itens.map((it, k) => {
               const src = imgSrc(it.imagem);
               const cores = coresDoItem(it);
+              // Minimo POR PRODUTO (gravado no ADD); fallback 100 pra item antigo.
+              const minItem = it.quantidadeMinima ?? MIN_PADRAO;
               // Mesma regra de minimo das 3 faixas: a 1a (obrigatoria) e qualquer
-              // opcional preenchida precisam ser >= MIN_QTD.
+              // opcional preenchida precisam ser >= minItem.
               const q0 = it.qtds[0] ?? 0;
-              const abaixo = q0 < MIN_QTD || it.qtds.slice(1).some((n) => n > 0 && n < MIN_QTD);
+              const abaixo = q0 < minItem || it.qtds.slice(1).some((n) => n > 0 && n < minItem);
               return (
                 <div
                   className="oi"
@@ -215,7 +219,7 @@ export default function OrcamentoPage() {
                     </small>
                     {abaixo && (
                       <div className="warn on">
-                        Cada quantidade deve ser no mínimo {fmt(MIN_QTD)} unidades.
+                        Cada quantidade deve ser no mínimo {fmt(minItem)} unidades.
                       </div>
                     )}
                   </div>
@@ -226,7 +230,7 @@ export default function OrcamentoPage() {
                           key={slot}
                           inputMode="numeric"
                           value={it.qtds[slot] ? it.qtds[slot] : ""}
-                          placeholder={slot === 0 ? fmt(MIN_QTD) : "Opcional"}
+                          placeholder={slot === 0 ? fmt(minItem) : "Opcional"}
                           onChange={(e) =>
                             alterarQuantidade(
                               k,

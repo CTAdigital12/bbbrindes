@@ -76,8 +76,8 @@ export type Produto = {
   // Video da linha do produto (Payload: videoUrl, URL do YouTube). Opcional;
   // quando presente, a PDP mostra o botao "Ver video" (abre modal com o embed).
   videoUrl?: string;
-  // Quantidade minima de pedido (Payload: quantidadeMinima). Opcional; quando
-  // ausente a PDP assume 500 (minimo padrao da fabrica).
+  // Quantidade minima de pedido (Payload: quantidadeMinima = 50 ou 100). Opcional;
+  // quando ausente o front assume 100 (fallback de edge de cadastro).
   quantidadeMinima?: number;
   // Metodos de impressao/personalizacao aceitos (Payload: impressao.metodos, texto
   // da planilha, ex.: "Serigrafia cilindrica/ tampografia"). Opcional; exibido como

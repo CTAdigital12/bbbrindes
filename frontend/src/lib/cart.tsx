@@ -24,6 +24,10 @@ export type ItemOrcamento = {
   imagem?: string;
   // Codigo do produto no site (Payload: codigoSite). Opcional.
   codigoSite?: string;
+  // Minimo de pedido do produto (gravado no ADD a partir de produto.quantidadeMinima).
+  // Opcional e ADITIVO: item antigo do localStorage vem sem o campo, e quem consome
+  // cai no fallback (?? 100). Permite validar o minimo por produto na /orcamento.
+  quantidadeMinima?: number;
 };
 
 // Shape legado do item (antes da reuniao Joy): cor unica como string + 1 quantidade.
@@ -90,6 +94,9 @@ export function normalizarItem(raw: ItemLegado): ItemOrcamento {
     qtds,
     imagem: raw.imagem,
     codigoSite: raw.codigoSite,
+    // Aditivo: item legado (sem o campo) fica undefined e cai no fallback na UI.
+    quantidadeMinima:
+      typeof raw.quantidadeMinima === "number" ? raw.quantidadeMinima : undefined,
   };
 }
 
