@@ -9,26 +9,32 @@ import { useCart } from "@/lib/cart";
 import { useCartUI } from "@/lib/cart-ui";
 import Icon from "@/components/Icon";
 
-// Minimo B2B: todo produto e personalizado a partir de 500 unidades.
-const MIN_QTD = 500;
+// Minimo de pedido PADRAO: usado so como fallback quando o produto nao traz
+// quantidadeMinima (edge de cadastro). O minimo real vem por produto, do backend
+// (produto.quantidadeMinima = 50 ou 100).
+const MIN_PADRAO = 100;
 
 // Quick-add (.qa do mockup): botao "Adicionar ao orcamento" que aparece no hover
 // do card. Fica num componente proprio para que so o catalogo (quickActions)
-// assine o carrinho; na home o card nao chama useCart. Adiciona a 1a cor, 500 un.,
-// e abre a gaveta de orcamento (como o addToCart() do mockup).
+// assine o carrinho; na home o card nao chama useCart. Adiciona a 1a cor com o
+// minimo do produto, e abre a gaveta de orcamento (como o addToCart() do mockup).
 function QuickAdd({ produto }: { produto: Produto }) {
   const { adicionar } = useCart();
   const { abrir } = useCartUI();
-  // Adiciona a 1a cor base + 1a quantidade = minimo do produto (500 por padrao),
-  // e abre a gaveta de orcamento (comportamento do addToCart() do mockup). O badge
-  // do header ja incrementa pelo CartProvider.
+  // Adiciona a 1a cor base + 1a quantidade = minimo do produto (100 por padrao
+  // quando o produto nao traz quantidadeMinima), e abre a gaveta de orcamento
+  // (comportamento do addToCart() do mockup). O badge do header ja incrementa
+  // pelo CartProvider. Grava o minimo no item (quantidadeMinima) pra validacao
+  // por produto na pagina /orcamento.
+  const minProduto = produto.quantidadeMinima ?? MIN_PADRAO;
   const adicionarAoOrcamento = () => {
     adicionar({
       produtoSlug: produto.slug,
       nome: produto.nome,
       corBase: produto.cores?.[0]?.nome || undefined,
       rotuloBase: produto.variacao?.base?.rotulo || undefined,
-      qtds: [produto.quantidadeMinima ?? MIN_QTD],
+      qtds: [minProduto],
+      quantidadeMinima: minProduto,
       imagem: produto.imagens?.[0],
       codigoSite: produto.codigoSite,
     });
@@ -94,6 +100,8 @@ export default function ProductCardJoy({
   const temVideo = !!produto.videoUrl;
   const cores = produto.cores ?? [];
   const href = `/produto/${produto.slug}`;
+  // Minimo de pedido do produto, lido do backend (quantidadeMinima); fallback 100.
+  const min = produto.quantidadeMinima ?? MIN_PADRAO;
 
   return (
     <article className="card">
@@ -174,7 +182,7 @@ export default function ProductCardJoy({
                 <Icon name="video" />
               </Link>
             )}
-            <span className="min">mín. 500 un.</span>
+            <span className="min">mín. {min} un.</span>
           </span>
         </div>
       </div>

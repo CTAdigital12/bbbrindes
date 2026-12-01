@@ -62,8 +62,8 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   const rotuloAcessorio = acessorioBloco?.rotulo || "Cor";
 
   // Quantidade minima do pedido: vem do Payload por produto (quantidadeMinima),
-  // com fallback em 500 (minimo padrao da fabrica) para produtos sem o campo.
-  const minQtd = produto.quantidadeMinima ?? 500;
+  // com fallback em 100 para produtos sem o campo (edge de cadastro).
+  const minQtd = produto.quantidadeMinima ?? 100;
 
   // Video da linha (YouTube): converte a URL de watch em embed.
   const ytId = produto.videoUrl?.match(/[?&]v=([\w-]+)/)?.[1];
@@ -274,6 +274,8 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
       rotuloBase: produto.variacao?.base?.rotulo || undefined,
       rotuloAcessorio: temAcessorio ? acessorioBloco?.rotulo || undefined : undefined,
       qtds,
+      // Carrega o minimo do produto no item, pra validacao por produto na /orcamento.
+      quantidadeMinima: minQtd,
       // imagem crua (o display resolve via imgSrc): foto da cor escolhida ou a 1a.
       imagem: corSel?.imagem || imagens[0],
       codigoSite: produto.codigoSite,

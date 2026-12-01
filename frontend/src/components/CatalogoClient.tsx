@@ -152,12 +152,14 @@ export default function CatalogoClient({
   }
 
   function adicionarQuickview(p: Produto) {
+    const minProduto = p.quantidadeMinima ?? 100;
     adicionar({
       produtoSlug: p.slug,
       nome: p.nome,
       corBase: p.cores?.[0]?.nome || undefined,
       rotuloBase: p.variacao?.base?.rotulo || undefined,
-      qtds: [p.quantidadeMinima ?? 500],
+      qtds: [minProduto],
+      quantidadeMinima: minProduto,
       imagem: p.imagens?.[0],
       codigoSite: p.codigoSite,
     });
@@ -408,7 +410,7 @@ export default function CatalogoClient({
               </h2>
               <p style={{ margin: 0, color: "var(--muted)" }}>
                 {qvProduto.descricao ||
-                  "Personalizado com a sua logomarca. Pedido mínimo de 500 unidades."}
+                  `Personalizado com a sua logomarca. Pedido mínimo de ${qvProduto.quantidadeMinima ?? 100} unidades.`}
               </p>
               <div className="sw">
                 {(qvProduto.cores ?? []).slice(0, 5).map((c) => (
