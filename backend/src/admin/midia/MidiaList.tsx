@@ -26,7 +26,14 @@ export function MidiaList({ canUpdate = true, canDelete = true }: { canUpdate?: 
     const controller = new AbortController()
     setLoading(true); setError('')
     const query = new URLSearchParams({ limit: String(PER_PAGE), page: String(page), depth: '0', sort: '-createdAt', 'where[mimeType][contains]': 'image' })
-    if (search) query.set('where[filename][contains]', search)
+    // Busca pelo NOME NORMAL do produto. O filename das media e o nome "slugificado"
+    // (minusculo, sem acento, espaco vira hifen), entao normalizamos o termo digitado do
+    // mesmo jeito (NFD + tira acento, minusculo, trim), quebramos em palavras e exigimos
+    // que o filename contenha CADA palavra (AND). Assim "Caneca Térmica Color" acha o mesmo
+    // que "caneca-termica-color", tolerando acento, maiuscula e ordem das palavras. Digitar
+    // o slug puro continua funcionando (vira um unico token). O filtro so-imagem continua.
+    const termos = search.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().split(/\s+/).filter(Boolean)
+    termos.forEach((termo, i) => query.set(`where[and][${i}][filename][contains]`, termo))
     requestJSON<{ docs: MediaExtra[]; totalPages: number; totalDocs: number }>(`/api/media?${query}`, { signal: controller.signal })
       .then(result => { setImages(result.docs); setPages(result.totalPages); setTotal(result.totalDocs) })
       .catch(cause => { if ((cause as Error).name !== 'AbortError') setError((cause as Error).message) })
@@ -64,7 +71,7 @@ export function MidiaList({ canUpdate = true, canDelete = true }: { canUpdate?: 
   return <div className="bb-admin"><section className="bb-page">
     <div className="ph"><h1>Mídia</h1><label className="btn"><span>Enviar imagens</span><input type="file" hidden accept="image/*" multiple disabled={loading} onChange={e => void upload(e.target.files)} /></label></div>
     <p className="sub">Biblioteca de imagens do site. Envie novas e escreva a descrição (alt) de cada uma, que ajuda o Google e os leitores de tela. {total ? <b>{total} imagens.</b> : null}</p>
-    <div className="toolbar"><label className="bb-check"><input type="checkbox" checked={soSemAlt} onChange={e => setSoSemAlt(e.target.checked)} />Só sem descrição (nesta página)</label><span className="sp" /><input className="inp search" type="search" aria-label="Buscar imagem pelo nome do arquivo" placeholder="Buscar pelo nome do arquivo…" value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} /></div>
+    <div className="toolbar"><label className="bb-check"><input type="checkbox" checked={soSemAlt} onChange={e => setSoSemAlt(e.target.checked)} />Só sem descrição (nesta página)</label><span className="sp" /><input className="inp search" type="search" aria-label="Buscar imagem pelo nome do produto" placeholder="Buscar pelo nome do produto…" value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} /></div>
     {error ? <p className="bb-error" role="alert">{error}</p> : null}{message ? <p className="bb-success" role="status">{message}</p> : null}{loading ? <p role="status">Carregando imagens…</p> : null}
     <div className="bb-midia-grid">{visible.map(image => {
       const falta = semDescricao(image)
