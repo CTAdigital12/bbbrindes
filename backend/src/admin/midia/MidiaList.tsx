@@ -25,19 +25,42 @@ export function MidiaList({ canUpdate = true, canDelete = true }: { canUpdate?: 
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true); setError('')
-    const query = new URLSearchParams({ limit: String(PER_PAGE), page: String(page), depth: '0', sort: '-createdAt', 'where[mimeType][contains]': 'image' })
-    // Busca pelo NOME NORMAL do produto. O filename das media e o nome "slugificado"
-    // (minusculo, sem acento, espaco vira hifen), entao normalizamos o termo digitado do
-    // mesmo jeito (NFD + tira acento, minusculo, trim), quebramos em palavras e exigimos
-    // que o filename contenha CADA palavra (AND). Assim "Caneca Térmica Color" acha o mesmo
-    // que "caneca-termica-color", tolerando acento, maiuscula e ordem das palavras. Digitar
-    // o slug puro continua funcionando (vira um unico token). O filtro so-imagem continua.
+    // Busca pelo NOME NORMAL do produto. O slug do produto e o filename das media ja sao
+    // "slugificados" (minusculo, sem acento, espaco vira hifen), entao normalizamos o termo
+    // digitado do mesmo jeito (NFD + tira acento, minusculo, trim) e quebramos em palavras,
+    // para casar sem depender de acento, maiuscula ou ordem das palavras.
     const termos = search.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().split(/\s+/).filter(Boolean)
-    termos.forEach((termo, i) => query.set(`where[and][${i}][filename][contains]`, termo))
-    requestJSON<{ docs: MediaExtra[]; totalPages: number; totalDocs: number }>(`/api/media?${query}`, { signal: controller.signal })
-      .then(result => { setImages(result.docs); setPages(result.totalPages); setTotal(result.totalDocs) })
-      .catch(cause => { if ((cause as Error).name !== 'AbortError') setError((cause as Error).message) })
-      .finally(() => setLoading(false))
+    void (async () => {
+      try {
+        // Busca produto-aware: alem de casar o nome no filename, acha o PRODUTO pelo slug
+        // (sem acento e completo) e traz as fotos dele, da galeria (`imagens`) e a foto por
+        // cor (`cores[].imagem`). Assim o nome OFICIAL completo do produto, que costuma ser
+        // mais longo que o filename, tambem acha as fotos. Juntamos tudo numa unica query de
+        // media no fim, para a paginacao continuar nativa.
+        const idsFotos = new Set<number>()
+        if (termos.length) {
+          const pq = new URLSearchParams({ limit: '50', depth: '0' })
+          termos.forEach((termo, i) => pq.set(`where[and][${i}][slug][contains]`, termo))
+          const prod = await requestJSON<{ docs: Array<{ imagens?: unknown[]; cores?: Array<{ imagem?: unknown }> }> }>(`/api/produtos?${pq}`, { signal: controller.signal })
+          const addId = (valor: unknown) => { const id = valor && typeof valor === 'object' ? (valor as { id?: number }).id : valor; if (typeof id === 'number') idsFotos.add(id) }
+          for (const p of prod.docs) { if (Array.isArray(p.imagens)) p.imagens.forEach(addId); if (Array.isArray(p.cores)) p.cores.forEach(c => addId(c?.imagem)) }
+        }
+        const query = new URLSearchParams({ limit: String(PER_PAGE), page: String(page), depth: '0', sort: '-createdAt' })
+        query.set('where[and][0][mimeType][contains]', 'image')
+        if (termos.length) {
+          // OR: casa o nome no filename (cada palavra num AND) OU e uma foto de produto achado
+          // pelo slug. O grupo id-in so entra quando ha ids, para nao mandar um "id in" vazio.
+          termos.forEach((termo, i) => query.set(`where[and][1][or][0][and][${i}][filename][contains]`, termo))
+          if (idsFotos.size) query.set('where[and][1][or][1][id][in]', [...idsFotos].join(','))
+        }
+        const result = await requestJSON<{ docs: MediaExtra[]; totalPages: number; totalDocs: number }>(`/api/media?${query}`, { signal: controller.signal })
+        setImages(result.docs); setPages(result.totalPages); setTotal(result.totalDocs)
+      } catch (cause) {
+        if ((cause as Error).name !== 'AbortError') setError((cause as Error).message)
+      } finally {
+        setLoading(false)
+      }
+    })()
     return () => controller.abort()
   }, [search, page])
   async function upload(files: FileList | null) {
