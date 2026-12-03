@@ -47,7 +47,7 @@ export default function ProdutoDetalheView({ produto }: { produto: Produto }) {
               : produto.material || "Plástico de alta resistência",
           },
           { rotulo: "Personalização", valor: "Transfer ou serigrafia" },
-          { rotulo: "Pedido mínimo", valor: "500 unidades" },
+          { rotulo: "Pedido mínimo", valor: `${produto.quantidadeMinima ?? 100} unidades` },
         ];
 
   // Metodos de impressao (impressao.metodos, da planilha): citados aqui como
@@ -104,7 +104,10 @@ export default function ProdutoDetalheView({ produto }: { produto: Produto }) {
     d?.faq && d.faq.length
       ? d.faq
       : [
-          { pergunta: "Qual o pedido mínimo?", resposta: "500 unidades por item." },
+          {
+            pergunta: "Qual o pedido mínimo?",
+            resposta: `${produto.quantidadeMinima ?? 100} unidades por item.`,
+          },
           {
             pergunta: "Quanto tempo leva a produção?",
             resposta:

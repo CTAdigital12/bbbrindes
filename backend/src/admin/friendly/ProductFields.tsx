@@ -22,7 +22,6 @@ function General(props: FieldProps) {
     <div className="fld"><label htmlFor="bb-descricao">Descrição</label><textarea id="bb-descricao" rows={6} disabled={disabled} value={plainText(product.descricaoCompleta)} onChange={e => change('descricaoCompleta', richText(e.target.value))} /></div>
     <div className="row2"><ProductField {...props} field="codigoSite" label="Código do produto" /><ProductField {...props} field="quantidadeMinima" label="Quantidade mínima" type="number" /></div>
     <label className="bb-check"><input type="checkbox" checked={Boolean(product.ecologico)} disabled={disabled} onChange={e => change('ecologico', e.target.checked)} />Produto ecológico</label>
-    <div className="fld"><span className="lbl">Fotos</span><ProductGallery images={product.imagens ?? []} onChange={images => change('imagens', images)} disabled={disabled} /></div>
     <details className="adv"><summary>Mais informações do produto</summary><ProductField {...props} field="descricaoCurta" label="Descrição curta" multiline />
       {(['beneficios', 'idealPara', 'diferenciais'] as const).map((field, index) => <div className="fld" key={field}><label htmlFor={`bb-${field}`}>{['Principais benefícios', 'Ideal para', 'Diferenciais BB Brindes'][index]}</label><textarea id={`bb-${field}`} value={(product[field] ?? []).join('\n')} onChange={e => change(field, e.target.value.split('\n'))} disabled={disabled} /><span className="help">Uma informação por linha.</span></div>)}
     </details><ProductPlacement {...props} />
@@ -82,7 +81,7 @@ function Commercial(props: FieldProps) {
   const cores = (props.product.cores ?? []).map(cor => ({ nome: cor.nome, codigo: cor.codigo }))
   return <><div className="lock"><span>Informações internas do cadastro. Preço e estoque têm origem no CRM e não são editados aqui.</span></div>
     <div className="fld" style={{ maxWidth: 320 }}><ProductField {...props} field="codigoCigam" label="Código CIGAM" help="Chave do produto no CRM/ERP." /></div>
-    <CodigosPorCorView cigam={props.product.codigoCigam} cores={cores} />
+    <CodigosPorCorView cigam={props.product.codigoCigam} cores={cores} coresAcessorio={(props.product.variacao?.coresAcessorio ?? []).map(cor => ({ nome: cor.nome, codigo: cor.codigo }))} />
     <ProductField {...props} field="argumentoComercial" label="Argumento comercial" multiline /><ProductChannels {...props} /></>
 }
 export const PRODUCT_TABS = [ ['geral', 'Geral'], ['fotos', 'Fotos e vídeo'], ['cores', 'Cores'], ['pers', 'Personalização'], ['ficha', 'Ficha técnica'], ['seo', 'SEO'], ['com', 'Comercial'] ] as const

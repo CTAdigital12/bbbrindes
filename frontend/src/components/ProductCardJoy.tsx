@@ -9,25 +9,34 @@ import { useCart } from "@/lib/cart";
 import { useCartUI } from "@/lib/cart-ui";
 import Icon from "@/components/Icon";
 
-// Minimo B2B: todo produto e personalizado a partir de 500 unidades.
-const MIN_QTD = 500;
+// Minimo de pedido PADRAO: usado so como fallback quando o produto nao traz
+// quantidadeMinima (edge de cadastro). O minimo real vem por produto, do backend
+// (produto.quantidadeMinima = 50 ou 100).
+const MIN_PADRAO = 100;
 
 // Quick-add (.qa do mockup): botao "Adicionar ao orcamento" que aparece no hover
 // do card. Fica num componente proprio para que so o catalogo (quickActions)
-// assine o carrinho; na home o card nao chama useCart. Adiciona a 1a cor, 500 un.,
-// e abre a gaveta de orcamento (como o addToCart() do mockup).
+// assine o carrinho; na home o card nao chama useCart. Adiciona a 1a cor com o
+// minimo do produto, e abre a gaveta de orcamento (como o addToCart() do mockup).
 function QuickAdd({ produto }: { produto: Produto }) {
   const { adicionar } = useCart();
   const { abrir } = useCartUI();
-  // Adiciona a 1a cor, 500 un., e abre a gaveta de orcamento (comportamento do
-  // addToCart() do mockup). O badge do header ja incrementa pelo CartProvider.
+  // Adiciona a 1a cor base + 1a quantidade = minimo do produto (100 por padrao
+  // quando o produto nao traz quantidadeMinima), e abre a gaveta de orcamento
+  // (comportamento do addToCart() do mockup). O badge do header ja incrementa
+  // pelo CartProvider. Grava o minimo no item (quantidadeMinima) pra validacao
+  // por produto na pagina /orcamento.
+  const minProduto = produto.quantidadeMinima ?? MIN_PADRAO;
   const adicionarAoOrcamento = () => {
     adicionar({
       produtoSlug: produto.slug,
       nome: produto.nome,
-      cor: produto.cores?.[0]?.nome ?? "",
-      quantidade: MIN_QTD,
+      corBase: produto.cores?.[0]?.nome || undefined,
+      rotuloBase: produto.variacao?.base?.rotulo || undefined,
+      qtds: [minProduto],
+      quantidadeMinima: minProduto,
       imagem: produto.imagens?.[0],
+      codigoSite: produto.codigoSite,
     });
     abrir();
   };
@@ -78,11 +87,21 @@ export default function ProductCardJoy({
     produto.imagemAmbientada && produto.imagens?.[0]
       ? imgSrc(produto.imagemAmbientada)
       : "";
+  // Produto que so tem imagemAmbientada (sem foto real na galeria): nao ha camada
+  // .alt (fotoMockup fica vazio), entao a ambientada cai na camada BASE. Sem este
+  // flag ela herdaria o 68%x72% contain (pequena, com moldura). Espelha EXATAMENTE
+  // a truthiness de fotoMockup (campos crus, nao o imgSrc), so que invertida: quando
+  // NAO ha foto real mas HA ambientada, marca a base com .fill para preencher (cover).
+  const soAmbientada = !produto.imagens?.[0] && !!produto.imagemAmbientada;
   const categoria = produto.categoria ? nomeCategoria(produto.categoria) : "";
   const eco = (produto.tags ?? []).includes("ecologico");
   const novo = (produto.destaques ?? []).includes("lancamento");
+  // Produto com video da linha: o card sinaliza com um selo de filmadora (item 8).
+  const temVideo = !!produto.videoUrl;
   const cores = produto.cores ?? [];
   const href = `/produto/${produto.slug}`;
+  // Minimo de pedido do produto, lido do backend (quantidadeMinima); fallback 100.
+  const min = produto.quantidadeMinima ?? MIN_PADRAO;
 
   return (
     <article className="card">
@@ -90,7 +109,12 @@ export default function ProductCardJoy({
         <Link href={href} className="ph" aria-label={produto.nome}>
           {fotoReal ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={fotoReal} alt={produto.nome} loading="lazy" />
+            <img
+              src={fotoReal}
+              alt={produto.nome}
+              loading="lazy"
+              className={soAmbientada ? "fill" : undefined}
+            />
           ) : (
             // Produto sem foto real (gap de cadastro): no lugar do painel vazio,
             // um placeholder neutro e discreto. Icone de caixa (coerente com
@@ -152,7 +176,14 @@ export default function ProductCardJoy({
               </small>
             )}
           </div>
-          <span className="min">mín. 500 un.</span>
+          <span className="mnv">
+            {temVideo && (
+              <Link href={href} className="cam" aria-label="Ver vídeo do produto" title="Ver vídeo">
+                <Icon name="video" />
+              </Link>
+            )}
+            <span className="min">mín. {min} un.</span>
+          </span>
         </div>
       </div>
     </article>

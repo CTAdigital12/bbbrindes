@@ -152,12 +152,16 @@ export default function CatalogoClient({
   }
 
   function adicionarQuickview(p: Produto) {
+    const minProduto = p.quantidadeMinima ?? 100;
     adicionar({
       produtoSlug: p.slug,
       nome: p.nome,
-      cor: p.cores?.[0]?.nome ?? "",
-      quantidade: 500,
+      corBase: p.cores?.[0]?.nome || undefined,
+      rotuloBase: p.variacao?.base?.rotulo || undefined,
+      qtds: [minProduto],
+      quantidadeMinima: minProduto,
       imagem: p.imagens?.[0],
+      codigoSite: p.codigoSite,
     });
     // Fecha o quickview e abre a gaveta de orcamento (como o addToCart do mockup).
     setQvProduto(null);
@@ -406,7 +410,7 @@ export default function CatalogoClient({
               </h2>
               <p style={{ margin: 0, color: "var(--muted)" }}>
                 {qvProduto.descricao ||
-                  "Personalizado com a sua logomarca. Pedido mínimo de 500 unidades."}
+                  `Personalizado com a sua logomarca. Pedido mínimo de ${qvProduto.quantidadeMinima ?? 100} unidades.`}
               </p>
               <div className="sw">
                 {(qvProduto.cores ?? []).slice(0, 5).map((c) => (

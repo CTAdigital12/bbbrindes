@@ -442,8 +442,16 @@ tr.over td{box-shadow:inset 0 2px 0 var(--focus)}
 .bb-camp-tile::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#004431 38%,rgba(0,68,49,.55) 60%,rgba(0,68,49,0) 80%)}
 .bb-camp-mes{position:absolute;left:14px;top:12px;z-index:2;font-size:11px;font-weight:600;color:#cfe6d5}
 .bb-camp-nome{position:absolute;left:14px;bottom:14px;z-index:2;background:#1f5a44;color:#eafff0;font-weight:700;font-size:13px;border-radius:999px;padding:5px 12px;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Previa HERO: arte completa com titulo sobreposto (espelha o .chero do site). Classes unicas bb-camp-hero* pra nao colidir com o CSS global do admin. */
+.bb-camp-hero{position:relative;border-radius:10px;overflow:hidden;border:1px solid rgba(0,0,0,.08);background:var(--deep)}
+.bb-camp-hero-img{display:block;width:100%;height:auto}
+.bb-camp-hero-ov{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:7px;padding:16px 18px;color:#fff;background:linear-gradient(90deg,rgba(0,34,22,.86) 0%,rgba(0,34,22,.52) 50%,rgba(0,34,22,0) 82%)}
+.bb-camp-hero-chip{display:inline-flex;align-items:center;background:var(--lime);color:var(--deep);font-weight:700;font-size:10.5px;letter-spacing:.02em;border-radius:999px;padding:3px 10px}
+.bb-camp-hero-ti{margin:0;font-size:20px;line-height:1.08;letter-spacing:-.02em;font-weight:700;color:#fff;max-width:20ch;text-shadow:0 1px 10px rgba(0,30,20,.35)}
+.bb-camp-hero-ch{margin:0;font-size:12px;line-height:1.3;color:#d6e6d3;max-width:34ch}
 .bb-camp-landing{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:6px;box-shadow:var(--sh)}
 .bb-camp-sec{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.bb-camp-titulo{margin:0;font-size:16px;font-weight:800;line-height:1.25;color:var(--ink)}
 .bb-camp-chamada{margin:0;font-size:14px;font-weight:600;color:var(--ink)}
 .bb-camp-texto{margin:0;font-size:12.5px;color:var(--muted);white-space:pre-wrap;max-height:160px;overflow:auto}
 .bb-camp-texto.bb-camp-empty{font-style:italic}

@@ -41,7 +41,7 @@ const PROMESSAS: { icon: string; texto: string }[] = [
 ];
 
 export default function Header({ config, campanhas }: { config: SiteConfig; campanhas: Campanha[] }) {
-  const { totalItens } = useCart();
+  const { totalProdutos } = useCart();
   const { abrir } = useCartUI();
   const router = useRouter();
   const pathname = usePathname();
@@ -141,7 +141,7 @@ export default function Header({ config, campanhas }: { config: SiteConfig; camp
             >
               <Icon name="shopping-bag" />
               <span className="lbl-c">Orçamento</span>
-              <span className="badge">{totalItens}</span>
+              <span className="badge">{totalProdutos}</span>
             </button>
           </div>
         </div>
@@ -172,8 +172,13 @@ export default function Header({ config, campanhas }: { config: SiteConfig; camp
             {campanhas.some((c) => c.slug === "natal") ? <Link href="/campanha/natal" className="hot">
               {campanhas.find((c) => c.slug === "natal")?.nome}
             </Link> : null}
-            <Link href="/quem-somos">Quem somos</Link>
-            <Link href="/cases">Cases</Link>
+            <span className="inst">
+              {INST.filter((i) => ["/quem-somos"].includes(i.href)).map((i) => (
+                <Link key={i.href} href={i.href} className={pathname === i.href ? "on" : undefined}>
+                  {i.label}
+                </Link>
+              ))}
+            </span>
           </div>
 
         </nav>

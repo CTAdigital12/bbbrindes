@@ -70,6 +70,7 @@ export interface Config {
   collections: {
     produtos: Produto;
     categorias: Categoria;
+    'cores-bb': CoresBb;
     banners: Banner;
     campanhas: Campanha;
     posts: Post;
@@ -92,6 +93,7 @@ export interface Config {
   collectionsSelect: {
     produtos: ProdutosSelect<false> | ProdutosSelect<true>;
     categorias: CategoriasSelect<false> | CategoriasSelect<true>;
+    'cores-bb': CoresBbSelect<false> | CoresBbSelect<true>;
     banners: BannersSelect<false> | BannersSelect<true>;
     campanhas: CampanhasSelect<false> | CampanhasSelect<true>;
     posts: PostsSelect<false> | PostsSelect<true>;
@@ -270,57 +272,7 @@ export interface Produto {
         /**
          * Codigo da cor na tabela mestra do CRM/Leads2b. Preenchido pela paleta; e o que vai no orcamento junto do CIGAM.
          */
-        codigo?:
-          | (
-              | '01'
-              | '02'
-              | '03'
-              | '04'
-              | '05'
-              | '06'
-              | '07'
-              | '08'
-              | '09'
-              | '10'
-              | '11'
-              | '12'
-              | '13'
-              | '14'
-              | '15'
-              | '16'
-              | '17'
-              | '18'
-              | '30'
-              | '31'
-              | '32'
-              | '33'
-              | '34'
-              | '35'
-              | '36'
-              | '37'
-              | '38'
-              | '50'
-              | '51'
-              | '52'
-              | '53'
-              | '54'
-              | '55'
-              | '56'
-              | '57'
-              | '70'
-              | '71'
-              | '72'
-              | '73'
-              | '74'
-              | '75'
-              | '76'
-              | '77'
-              | '78'
-              | '79'
-              | '80'
-              | '99'
-            )
-          | null;
+        codigo?: string | null;
         /**
          * Cor em hexadecimal, ex.: #1a2b3c (opcional).
          */
@@ -332,6 +284,30 @@ export interface Produto {
         id?: string | null;
       }[]
     | null;
+  variacao?: {
+    baseRotulo?: string | null;
+    baseNaoPreencher?: boolean | null;
+    acessorioRotulo?: string | null;
+    acessorioNaoPreencher?: boolean | null;
+    coresAcessorio?:
+      | {
+          nome: string;
+          /**
+           * Codigo da cor na tabela mestra do CRM/Leads2b (texto livre: nao acopla nas options estaticas de CORES_BB).
+           */
+          codigo?: string | null;
+          /**
+           * Cor em hexadecimal, ex.: #1a2b3c (opcional).
+           */
+          hex?: string | null;
+          /**
+           * Foto na cor.
+           */
+          imagem?: (number | null) | Media;
+          id?: string | null;
+        }[]
+      | null;
+  };
   /**
    * Galeria do produto. A primeira e a principal. Suba ou escolha da Media.
    */
@@ -471,6 +447,30 @@ export interface Media {
   };
 }
 /**
+ * Paleta mestra de cores (tabela codigo -> nome do CRM/Leads2b). O hex e so a bolinha do seletor; o site resolve o tom pelo nome.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "cores-bb".
+ */
+export interface CoresBb {
+  id: number;
+  /**
+   * Dois digitos, ex. 02. Chave da tabela mestra do CRM/Leads2b. 00 e 99 sao reservados.
+   */
+  codigo: string;
+  nome: string;
+  /**
+   * Cor em #rrggbb para a bolinha do seletor (opcional). Vazio = render especial/auto.
+   */
+  hex?: string | null;
+  /**
+   * Grupo da paleta. A aba Cores secciona a paleta por grupo.
+   */
+  grupo: 'Padrao' | 'Cristal' | 'Green Fibras' | 'Green Plasticaria' | 'Especial';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "banners".
  */
@@ -505,6 +505,10 @@ export interface Campanha {
    */
   mes?: string | null;
   chamada?: string | null;
+  /**
+   * Titulo exibido no topo da pagina da campanha. Vazio usa o automatico "Brindes para <nome>".
+   */
+  tituloPagina?: string | null;
   imagem?: (number | null) | Media;
   /**
    * Conteudo da landing page da campanha.
@@ -920,6 +924,10 @@ export interface PayloadLockedDocument {
         value: number | Categoria;
       } | null)
     | ({
+        relationTo: 'cores-bb';
+        value: number | CoresBb;
+      } | null)
+    | ({
         relationTo: 'banners';
         value: number | Banner;
       } | null)
@@ -1083,6 +1091,23 @@ export interface ProdutosSelect<T extends boolean = true> {
         imagem?: T;
         id?: T;
       };
+  variacao?:
+    | T
+    | {
+        baseRotulo?: T;
+        baseNaoPreencher?: T;
+        acessorioRotulo?: T;
+        acessorioNaoPreencher?: T;
+        coresAcessorio?:
+          | T
+          | {
+              nome?: T;
+              codigo?: T;
+              hex?: T;
+              imagem?: T;
+              id?: T;
+            };
+      };
   imagens?: T;
   imagemAmbientada?: T;
   imagemDimensoes?: T;
@@ -1140,6 +1165,18 @@ export interface CategoriasSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "cores-bb_select".
+ */
+export interface CoresBbSelect<T extends boolean = true> {
+  codigo?: T;
+  nome?: T;
+  hex?: T;
+  grupo?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "banners_select".
  */
 export interface BannersSelect<T extends boolean = true> {
@@ -1163,6 +1200,7 @@ export interface CampanhasSelect<T extends boolean = true> {
   slug?: T;
   mes?: T;
   chamada?: T;
+  tituloPagina?: T;
   imagem?: T;
   conteudo?: T;
   produtos?: T;
