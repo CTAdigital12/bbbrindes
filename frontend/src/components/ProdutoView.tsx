@@ -57,9 +57,24 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   const baseNaoPreencher = produto.variacao?.base?.naoPreencher ?? false;
   const rotuloBase = produto.variacao?.base?.rotulo || "Cor";
   const acessorioBloco = produto.variacao?.acessorio;
-  const acessorioCores = acessorioBloco?.cores ?? [];
+  const acessorioCores = useMemo(() => acessorioBloco?.cores ?? [], [acessorioBloco]);
   const temAcessorio = !!acessorioBloco && !acessorioBloco.naoPreencher && acessorioCores.length > 0;
   const rotuloAcessorio = acessorioBloco?.rotulo || "Cor";
+
+  // No SITE PUBLICO, a bolinha de cor so aparece quando a cor tem foto vinculada
+  // (cores[].imagem com URL utilizavel, testada pelo mesmo imgSrc da galeria). Cor
+  // sem foto nao vira swatch: clicar nela nao trocava a imagem e passava impressao
+  // de quebrado. Filtro SO no front; o admin (PaletaCores, no backend) nao usa este
+  // componente e segue vendo todas as cores, inclusive as sem foto (e la que o
+  // editor vincula a foto a cor).
+  const baseCoresComFoto = useMemo(
+    () => baseCores.filter((c) => !!imgSrc(c.imagem)),
+    [baseCores],
+  );
+  const acessorioCoresComFoto = useMemo(
+    () => acessorioCores.filter((c) => !!imgSrc(c.imagem)),
+    [acessorioCores],
+  );
 
   // Quantidade minima do pedido: vem do Payload por produto (quantidadeMinima),
   // com fallback em 100 para produtos sem o campo (edge de cadastro).
@@ -120,9 +135,22 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     return m;
   }, [baseCores, slides]);
 
-  const [corBaseNome, setCorBaseNome] = useState(baseCores[0]?.nome ?? "");
-  const [corAcessorioNome, setCorAcessorioNome] = useState(acessorioCores[0]?.nome ?? "");
-  const [slideIdx, setSlideIdx] = useState(0);
+  // Selecao inicial cai na 1a cor COM foto (a 1a bolinha que o site mostra), nao
+  // na 1a cor do cadastro (que pode estar sem foto e, portanto, sem bolinha).
+  const [corBaseNome, setCorBaseNome] = useState(baseCoresComFoto[0]?.nome ?? "");
+  const [corAcessorioNome, setCorAcessorioNome] = useState(acessorioCoresComFoto[0]?.nome ?? "");
+  // A PDP abre JA na foto da 1a cor base com foto (a bolinha que nasce
+  // selecionada), nao num slide generico. A cor interna (acessorio) nao tem foto
+  // propria no carrossel (as fotos sao por cor unica da base), entao a base manda
+  // na foto principal; a interna padrao ja vem selecionada no seletor. Inicializador
+  // preguicoso: roda uma vez, espelha o slideDaCorBase.get(nome) do clique manual e
+  // nao reposiciona o slide depois (nao entra em loop nem atropela clique do usuario).
+  // Sem cor base com foto, cai no slide 0 (comportamento de hoje).
+  const [slideIdx, setSlideIdx] = useState(() => {
+    const nome = baseCoresComFoto[0]?.nome;
+    const idx = nome ? slideDaCorBase.get(nome) : undefined;
+    return typeof idx === "number" ? idx : 0;
+  });
   // Quantidades como strings para suportar campos opcionais vazios e a formatacao
   // de milhar ao sair do campo. A 1a inicia com o minimo; as outras vazias.
   const [qtdsStr, setQtdsStr] = useState<string[]>([fmt(minQtd), "", ""]);
@@ -163,7 +191,7 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     (produto.tags ?? []).some((t) => /bpa/i.test(t));
 
   const mainSrc = slides.find((s) => s.tipo === "foto")?.src ?? "";
-  const corHex = (baseCores.find((c) => c.nome === corBaseNome) ?? baseCores[0])?.hex;
+  const corHex = (baseCores.find((c) => c.nome === corBaseNome) ?? baseCoresComFoto[0])?.hex;
   const waText = `${WA}?text=${encodeURIComponent("Olá! Quero um orçamento de " + produto.nome)}`;
 
   const temDimensoes = slides.some((s) => s.tipo === "dimensoes");
@@ -224,8 +252,7 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     setSlideIdx((i) => (i + d + slides.length) % slides.length);
   }
 
-  function escolherCorBase(i: number) {
-    const nome = baseCores[i].nome;
+  function escolherCorBase(nome: string) {
     setCorBaseNome(nome);
     // Clicar numa cor com foto propria navega ate o slide daquela cor no carrossel.
     const idx = slideDaCorBase.get(nome);
@@ -379,7 +406,7 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
           </div>
 
           {/* Nome da cor base em destaque, logo abaixo da foto (E2). */}
-          {baseCores.length > 0 && (
+          {baseCoresComFoto.length > 0 && (
             <div className="corcap" aria-live="polite">
               <span className="dot" style={{ background: corHex }} />
               <span className="k">{rotuloBase}</span>
@@ -427,8 +454,8 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
           </p>
 
           <div className="blk">
-            {/* Seletor de cor BASE */}
-            {baseCores.length > 0 && !baseNaoPreencher && (
+            {/* Seletor de cor BASE: so renderiza bolinha de cor COM foto (no front). */}
+            {baseCoresComFoto.length > 0 && !baseNaoPreencher && (
               <div>
                 <div className="lbl">
                   <span className="cn">
@@ -439,19 +466,19 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
                       </>
                     ) : null}
                   </span>
-                  {baseCores.length > 1 && <span>{baseCores.length} cores</span>}
+                  {baseCoresComFoto.length > 1 && <span>{baseCoresComFoto.length} cores</span>}
                 </div>
                 <div
-                  className={`colors${baseCores.length > 9 ? " sm" : ""}`}
-                  style={{ "--cols": gridCols(baseCores.length) } as CSSProperties}
+                  className={`colors${baseCoresComFoto.length > 9 ? " sm" : ""}`}
+                  style={{ "--cols": gridCols(baseCoresComFoto.length) } as CSSProperties}
                 >
-                  {baseCores.map((c, i) => (
+                  {baseCoresComFoto.map((c) => (
                     <button
                       key={c.nome}
                       type="button"
                       className={c.nome === corBaseNome ? "on" : ""}
                       style={{ background: c.hex }}
-                      onClick={() => escolherCorBase(i)}
+                      onClick={() => escolherCorBase(c.nome)}
                       aria-label={c.nome}
                       aria-pressed={c.nome === corBaseNome}
                     />
@@ -460,8 +487,8 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
               </div>
             )}
 
-            {/* Seletor de cor ACESSORIO (so quando ligado e com cores) */}
-            {temAcessorio && (
+            {/* Seletor de cor ACESSORIO (so quando ligado, com cores E com foto no front) */}
+            {temAcessorio && acessorioCoresComFoto.length > 0 && (
               <div>
                 <div className="lbl">
                   <span className="cn">
@@ -472,13 +499,15 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
                       </>
                     ) : null}
                   </span>
-                  {acessorioCores.length > 1 && <span>{acessorioCores.length} cores</span>}
+                  {acessorioCoresComFoto.length > 1 && (
+                    <span>{acessorioCoresComFoto.length} cores</span>
+                  )}
                 </div>
                 <div
-                  className={`colors${acessorioCores.length > 9 ? " sm" : ""}`}
-                  style={{ "--cols": gridCols(acessorioCores.length) } as CSSProperties}
+                  className={`colors${acessorioCoresComFoto.length > 9 ? " sm" : ""}`}
+                  style={{ "--cols": gridCols(acessorioCoresComFoto.length) } as CSSProperties}
                 >
-                  {acessorioCores.map((c) => (
+                  {acessorioCoresComFoto.map((c) => (
                     <button
                       key={c.nome}
                       type="button"
