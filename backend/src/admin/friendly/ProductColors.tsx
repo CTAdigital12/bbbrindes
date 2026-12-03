@@ -3,7 +3,7 @@
 import React, { useState } from 'react'
 import { MediaPicker } from './MediaPicker'
 import { Icon } from './icons'
-import { photo, type ProductColor, type Variacao } from './model'
+import { photo, type Media, type ProductColor, type Variacao } from './model'
 import type { FieldProps } from './ProductFields'
 import { PaletaCores, type CorMarcada } from '../../components/produto/PaletaCores'
 import { codigoDaCor, corPorCodigo } from '../../components/produto/cores-bb'
@@ -40,12 +40,15 @@ function ColorList({
   disabled,
   errorField,
   idPrefix,
+  candidates,
 }: {
   colors: ProductColor[]
   onChange: (next: CorMarcada[]) => void
   disabled?: boolean
   errorField?: string
   idPrefix: string
+  // Fotos da galeria do produto: o MediaPicker abre mostrando so estas (ver MediaPicker).
+  candidates: Media[]
 }) {
   const [selected, setSelected] = useState<number>()
   const [aberta, setAberta] = useState(false)
@@ -199,7 +202,7 @@ function ColorList({
         </button>
       )}
       {selected !== undefined ? (
-        <MediaPicker onClose={() => setSelected(undefined)} onSelect={(images) => update(selected, { imagem: images[0] })} />
+        <MediaPicker candidates={candidates} onClose={() => setSelected(undefined)} onSelect={(images) => update(selected, { imagem: images[0] })} />
       ) : null}
     </>
   )
@@ -223,6 +226,7 @@ function ColorBlock({
   disabled,
   errorField,
   idPrefix,
+  candidates,
 }: {
   titulo: string
   subtitulo: string
@@ -238,6 +242,7 @@ function ColorBlock({
   disabled?: boolean
   errorField?: string
   idPrefix: string
+  candidates: Media[]
 }) {
   return (
     <section className={`cblk${naoPreencher ? ' off' : ''}`}>
@@ -283,6 +288,7 @@ function ColorBlock({
             disabled={disabled}
             errorField={errorField}
             idPrefix={idPrefix}
+            candidates={candidates}
           />
         </>
       )}
@@ -302,6 +308,11 @@ export function ProductColors({ product, change, disabled, errorField }: FieldPr
   const acessorioNaoPreencher = variacao.acessorioNaoPreencher ?? true
   const baseCores = product.cores ?? []
   const acessCores = variacao.coresAcessorio ?? []
+  // Candidatos do seletor de foto por cor: as fotos da galeria `imagens` do produto (so
+  // as que vieram populadas com url, depth 1). O MediaPicker abre mostrando so estas.
+  const galeria = (product.imagens ?? [])
+    .map((img) => photo(img))
+    .filter((m): m is Media => Boolean(m && m.url))
 
   // "Ligado" = o bloco tem cor de verdade (preenchido e com ao menos 1 cor). Vale para a
   // previa e para o resumo do CRM (bloco desligado entra como 00).
@@ -337,6 +348,7 @@ export function ProductColors({ product, change, disabled, errorField }: FieldPr
         disabled={disabled}
         errorField={errorField}
         idPrefix="bb-cor-nome"
+        candidates={galeria}
       />
       <ColorBlock
         titulo="Acessório"
@@ -353,6 +365,7 @@ export function ProductColors({ product, change, disabled, errorField }: FieldPr
         disabled={disabled}
         errorField={errorField}
         idPrefix="bb-coracess-nome"
+        candidates={galeria}
       />
       <div className="cfim">
         <div className="cprev">
