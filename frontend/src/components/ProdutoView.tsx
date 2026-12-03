@@ -139,7 +139,18 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   // na 1a cor do cadastro (que pode estar sem foto e, portanto, sem bolinha).
   const [corBaseNome, setCorBaseNome] = useState(baseCoresComFoto[0]?.nome ?? "");
   const [corAcessorioNome, setCorAcessorioNome] = useState(acessorioCoresComFoto[0]?.nome ?? "");
-  const [slideIdx, setSlideIdx] = useState(0);
+  // A PDP abre JA na foto da 1a cor base com foto (a bolinha que nasce
+  // selecionada), nao num slide generico. A cor interna (acessorio) nao tem foto
+  // propria no carrossel (as fotos sao por cor unica da base), entao a base manda
+  // na foto principal; a interna padrao ja vem selecionada no seletor. Inicializador
+  // preguicoso: roda uma vez, espelha o slideDaCorBase.get(nome) do clique manual e
+  // nao reposiciona o slide depois (nao entra em loop nem atropela clique do usuario).
+  // Sem cor base com foto, cai no slide 0 (comportamento de hoje).
+  const [slideIdx, setSlideIdx] = useState(() => {
+    const nome = baseCoresComFoto[0]?.nome;
+    const idx = nome ? slideDaCorBase.get(nome) : undefined;
+    return typeof idx === "number" ? idx : 0;
+  });
   // Quantidades como strings para suportar campos opcionais vazios e a formatacao
   // de milhar ao sair do campo. A 1a inicia com o minimo; as outras vazias.
   const [qtdsStr, setQtdsStr] = useState<string[]>([fmt(minQtd), "", ""]);
