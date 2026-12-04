@@ -208,9 +208,7 @@ function ColorList({
   )
 }
 
-// Um bloco (.cblk do mock): card com cabecalho (titulo + subtitulo + toggle "Nao
-// preencher"), rotulo "Nome que aparece no site" e a grade de chips. Ligado = tem cor;
-// "nao preencher" esconde o seletor e entra como 00 no codigo do CRM.
+// A flag naoPreencher controla a visibilidade dos campos e o sufixo 00 do CRM.
 function ColorBlock({
   titulo,
   subtitulo,
@@ -219,6 +217,7 @@ function ColorBlock({
   rotuloId,
   rotulo,
   naoPreencher,
+  marcarParaPreencher = false,
   onRotulo,
   onNaoPreencher,
   colors,
@@ -235,6 +234,7 @@ function ColorBlock({
   rotuloId: string
   rotulo: string
   naoPreencher: boolean
+  marcarParaPreencher?: boolean
   onRotulo: (value: string) => void
   onNaoPreencher: (value: boolean) => void
   colors: ProductColor[]
@@ -244,6 +244,7 @@ function ColorBlock({
   idPrefix: string
   candidates: Media[]
 }) {
+  const acao = marcarParaPreencher ? 'Preencher' : 'Não preencher'
   return (
     <section className={`cblk${naoPreencher ? ' off' : ''}`}>
       <header>
@@ -255,14 +256,14 @@ function ColorBlock({
           <span className="sw">
             <input
               type="checkbox"
-              checked={naoPreencher}
+              checked={marcarParaPreencher ? !naoPreencher : naoPreencher}
               disabled={disabled}
-              aria-label={`Não preencher as cores: ${titulo}`}
-              onChange={(e) => onNaoPreencher(e.target.checked)}
+              aria-label={`${acao} as cores: ${titulo}`}
+              onChange={(e) => onNaoPreencher(marcarParaPreencher ? !e.target.checked : e.target.checked)}
             />
             <span />
           </span>
-          Não preencher
+          {acao}
         </label>
       </header>
       {naoPreencher ? (
@@ -298,8 +299,8 @@ function ColorBlock({
 
 // Item 5 (cores base x acessorio): a aba Cores vira DOIS blocos. O base grava no array
 // `cores` (como antes); o acessorio em `variacao.coresAcessorio`. Cada bloco tem um
-// rotulo editavel (ex. "Garrafa"/"Tampa") e o toggle "Nao preencher" (ligado = o produto
-// nao tem cor naquela metade). Defaults de produto legado (variacao indefinida): base
+// rotulo editavel (ex. "Garrafa"/"Tampa") e uma flag "nao preencher". Na interface,
+// o checkbox do acessorio usa o sentido positivo. Defaults de produto legado: base
 // preenche, acessorio nao preenche. No fim, a previa "Como aparece no site" e o resumo
 // "Codigo para o CRM" (CIGAM + base + acessorio, sem hifen).
 export function ProductColors({ product, change, disabled, errorField }: FieldProps) {
@@ -358,6 +359,7 @@ export function ProductColors({ product, change, disabled, errorField }: FieldPr
         rotuloId="bb-variacao-acessorioRotulo"
         rotulo={variacao.acessorioRotulo ?? ''}
         naoPreencher={acessorioNaoPreencher}
+        marcarParaPreencher
         onRotulo={(v) => change('variacao.acessorioRotulo', v)}
         onNaoPreencher={(v) => change('variacao.acessorioNaoPreencher', v)}
         colors={acessCores}
