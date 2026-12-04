@@ -1,7 +1,8 @@
 import { RequestError } from '../friendly/api-errors'
+import { roleOf, DEFAULT_PANEL_ROLE } from '../../access/byRole'
 import type { UserDraft, UserIssue } from './users-model'
 export function newUser(): UserDraft {
-  return { email: '', password: '', role: 'admin' }
+  return { email: '', password: '', role: DEFAULT_PANEL_ROLE }
 }
 // create: email + senha + papel. edit: email so quando muda; senha so quando preenchida
 // (vazia = mantem a atual); papel so quando muda. A senha nunca e pre-carregada.
@@ -12,7 +13,7 @@ export function userBody(user: UserDraft, original?: UserDraft): Record<string, 
   if (!original) {
     body.email = email
     if (user.password) body.password = user.password
-    body.role = user.role || 'admin'
+    body.role = roleOf(user)
     return body
   }
   if (email !== (original.email || '').trim()) body.email = email

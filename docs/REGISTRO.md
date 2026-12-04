@@ -1459,3 +1459,16 @@ Checks: tsc do backend sem erro; 55 testes de admin (9 novos de campanha-data); 
 linhas. Prévia 3044: save e2e das campanhas 4/4 PASS + seletor de produtos 4/4 PASS (lista
 paginada 156 produtos, busca por nome, imagem no thumb, salvar nova seleção). Sem alterar dados
 de produção. Deploy do backend (railway up) entregue como bloco para Fabio. Conta Fabio-raizhe.
+
+## 04/12/2026 11:02 BRT (sexta) — permissões de contas no painel
+
+Na branch `fix/admin-permissoes-usuarios`, contas novas e contas sem perfil assumem
+Visualizador. O primeiro cadastro de uma instalação vazia recebe Administrador.
+Só administradores podem criar e remover contas do painel e alterar o perfil de
+outra conta. A conta do próprio administrador fica protegida na exclusão individual
+e em lote. O Editor mantém acesso para cadastrar e editar cores da paleta.
+
+Antes de publicar, confirme que há pelo menos uma conta com `role = 'admin'` no
+ambiente de destino e identifique quem deve ter esse papel. Se for necessário
+recuperar ou provisionar esse acesso, use o seed `backend/src/seed/admin.ts`, que
+atribui o papel explicitamente à conta indicada pelo operador.
