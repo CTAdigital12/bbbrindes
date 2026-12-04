@@ -1472,3 +1472,13 @@ Antes de publicar, confirme que há pelo menos uma conta com `role = 'admin'` no
 ambiente de destino e identifique quem deve ter esse papel. Se for necessário
 recuperar ou provisionar esse acesso, use o seed `backend/src/seed/admin.ts`, que
 atribui o papel explicitamente à conta indicada pelo operador.
+
+## 04/12/2026 15:06 BRT (sexta) — checkbox de acessório na aba Cores
+
+Em `fix/admin-checkbox-acessorio`, o checkbox do Acessório passa a se chamar
+Preencher. Em um produto novo ele começa desmarcado. Marcá-lo abre os campos de
+nome e cores. Desmarcá-lo oculta os campos, aplica `00` na prévia do CRM e
+preserva as cores cadastradas para uma eventual reativação.
+
+Build e 213 testes do painel passaram. A validação no navegador local conferiu
+o cadastro, os dois estados ao salvar e reabrir e a prévia do código CRM.
