@@ -5,7 +5,9 @@ import type { UserDraft } from '../../src/admin/users/users-model'
 const original: UserDraft = { id: 2, email: 'admin@bb.com' }
 describe('gravacao do usuario', () => {
   it('no create manda email e senha', () => {
-    expect(userBody({ email: 'novo@bb.com', password: 'segredo12' })).toEqual({ email: 'novo@bb.com', password: 'segredo12' })
+    expect(userBody({ email: 'novo@bb.com', password: 'segredo12' })).toEqual({
+      email: 'novo@bb.com', password: 'segredo12', role: 'visualizador',
+    })
   })
   it('no edit so manda o email quando muda, e nada quando igual', () => {
     expect(userBody({ ...original, email: 'admin@bb.com' }, original)).toEqual({})
@@ -36,6 +38,6 @@ describe('erro do servidor', () => {
     expect(issue.field).toBe('bb-user-email')
   })
   it('newUser comeca vazio', () => {
-    expect(newUser()).toEqual({ email: '', password: '' })
+    expect(newUser()).toEqual({ email: '', password: '', role: 'visualizador' })
   })
 })

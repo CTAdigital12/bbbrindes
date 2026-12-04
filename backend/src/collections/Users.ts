@@ -1,8 +1,8 @@
 import type { CollectionConfig } from 'payload'
 
-import { isAdmin, isAdminField, isAdminOrSelf, roleOf } from '../access/byRole'
+import { DEFAULT_PANEL_ROLE, isAdmin, isAdminField, isAdminOrSelf, isPanelAdmin } from '../access/byRole'
 
-// Usuarios do painel (administradores do site). Cada um entra com o proprio
+// Usuarios do painel. Cada um entra com o proprio
 // e-mail e senha. O campo `role` (item J) define o nivel de acesso: admin,
 // editor (marketing) ou visualizador. Ver src/access/byRole.ts.
 export const Users: CollectionConfig = {
@@ -10,10 +10,8 @@ export const Users: CollectionConfig = {
   admin: {
     useAsTitle: 'email',
     group: 'Sistema',
-    description: 'Administradores que entram no painel. Cada um acessa com o proprio e-mail e senha.',
-    // Esconde a colecao Usuarios da navegacao/rotas de quem nao e admin. (A tela
-    // custom da sidebar nao le este flag; a trava real esta no `access` abaixo.)
-    hidden: ({ user }) => roleOf(user) !== 'admin',
+    description: 'Contas do painel e seus níveis de acesso.',
+    hidden: ({ user }) => !isPanelAdmin(user),
     components: { views: {
       list: { Component: '/admin/users/UserListView' },
       edit: { root: { Component: '/admin/users/UserEditView' } },
@@ -28,7 +26,20 @@ export const Users: CollectionConfig = {
     read: isAdminOrSelf,
     create: isAdmin,
     update: isAdminOrSelf,
-    delete: isAdmin,
+    delete: ({ id, req: { user } }) => {
+      if (!user || !isPanelAdmin(user)) return false
+      return id == null ? { id: { not_equals: user.id } } : String(id) !== String(user.id)
+    },
+  },
+  hooks: {
+    beforeValidate: [
+      async ({ data, operation, req }) => {
+        if (operation !== 'create' || !data || req.user || data.role === 'admin') return data
+        // O cadastro inicial do Payload usa a Local API sem usuario autenticado.
+        const { totalDocs } = await req.payload.count({ collection: 'users', req })
+        return totalDocs === 0 ? { ...data, role: 'admin' } : data
+      },
+    ],
   },
   fields: [
     // Email e senha ja vem do auth.
@@ -37,9 +48,13 @@ export const Users: CollectionConfig = {
       type: 'select',
       label: 'Nivel de acesso',
       required: true,
-      defaultValue: 'admin',
-      // So admin troca o nivel (ninguem se auto-promove).
-      access: { update: isAdminField },
+      defaultValue: DEFAULT_PANEL_ROLE,
+      access: {
+        create: isAdminField,
+        update: ({ id, doc, req: { user } }) => (
+          Boolean(user && isPanelAdmin(user) && String(id ?? doc?.id) !== String(user.id))
+        ),
+      },
       options: [
         { label: 'Administrador (acesso total)', value: 'admin' },
         { label: 'Editor (marketing): cria e edita conteudo', value: 'editor' },

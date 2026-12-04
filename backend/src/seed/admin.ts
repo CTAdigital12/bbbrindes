@@ -38,7 +38,7 @@ try {
     await payload.update({
       collection: 'users',
       id: existente.docs[0].id,
-      data: { password },
+      data: { password, role: 'admin' },
     })
     console.log(`Senha atualizada para o admin existente: ${email}`)
   } else {

@@ -26,9 +26,9 @@ export function UserList({ initial, canCreate = true, canUpdate = true, canDelet
   }
   return <div className="bb-admin"><section className="bb-page">
     <div className="ph"><h1>Usuários</h1>{canCreate ? <Link className="btn" href={`${USER_PATH}/create`}><Icon name="plus" />Adicionar usuário</Link> : null}</div>
-    <p className="sub">Administradores que entram no painel. Cada um usa o próprio e-mail e senha para acessar.</p>
+    <p className="sub">Contas do painel e seus níveis de acesso.</p>
     <div className="toolbar"><span className="sp" /><input className="inp search" type="search" aria-label="Buscar por e-mail" placeholder="Buscar por e-mail…" value={search} onChange={e => setSearch(e.target.value)} /></div>
     {error ? <p className="bb-error" role="alert">{error}</p> : null}{message ? <p className="bb-success" role="status">{message}</p> : null}
-    <div className="bb-table-scroll"><table className="list"><thead><tr><th>E-mail</th><th>Criado em</th><th>Ações</th></tr></thead><tbody>{visible.map(u => <UserListRow key={u.id} user={u} busy={busy === u.id} canUpdate={canUpdate} canDelete={canDelete} isSelf={u.id === currentUserId} onRemove={() => void remove(u)} />)}{!visible.length ? <tr><td colSpan={3} className="empty">Nenhum usuário encontrado.</td></tr> : null}</tbody></table></div>
+    <div className="bb-table-scroll"><table className="list"><thead><tr><th>E-mail</th><th>Nível de acesso</th><th>Criado em</th><th>Ações</th></tr></thead><tbody>{visible.map(u => <UserListRow key={u.id} user={u} busy={busy === u.id} canUpdate={canUpdate} canDelete={canDelete} isSelf={u.id === currentUserId} onRemove={() => void remove(u)} />)}{!visible.length ? <tr><td colSpan={4} className="empty">Nenhum usuário encontrado.</td></tr> : null}</tbody></table></div>
   </section></div>
 }
