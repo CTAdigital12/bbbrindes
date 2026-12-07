@@ -299,16 +299,20 @@ function ColorBlock({
 
 // Item 5 (cores base x acessorio): a aba Cores vira DOIS blocos. O base grava no array
 // `cores` (como antes); o acessorio em `variacao.coresAcessorio`. Cada bloco tem um
-// rotulo editavel (ex. "Garrafa"/"Tampa") e uma flag "nao preencher". Na interface,
-// o checkbox do acessorio usa o sentido positivo. Defaults de produto legado: base
-// preenche, acessorio nao preenche. No fim, a previa "Como aparece no site" e o resumo
-// "Codigo para o CRM" (CIGAM + base + acessorio, sem hifen).
+// rotulo editavel (ex. "Garrafa"/"Tampa") e uma flag "nao preencher". Na interface, AMBOS
+// os checkboxes usam o sentido positivo "Preencher". Defaults: base comeca LIGADA so se o
+// produto ja tem cores base (legado preservado), senao desligada; acessorio sempre comeca
+// desligado. No fim, a previa "Como aparece no site" e o resumo "Codigo para o CRM"
+// (CIGAM + base + acessorio, sem hifen).
 export function ProductColors({ product, change, disabled, errorField }: FieldProps) {
   const variacao: Variacao = product.variacao ?? {}
-  const baseNaoPreencher = variacao.baseNaoPreencher ?? false
-  const acessorioNaoPreencher = variacao.acessorioNaoPreencher ?? true
   const baseCores = product.cores ?? []
   const acessCores = variacao.coresAcessorio ?? []
+  // Base agora usa o sentido positivo "Preencher" (igual ao Acessorio). Default do toggle:
+  // produto NOVO/sem cor base comeca DESLIGADO (nao preenche); produto legado que JA tem
+  // cores base continua LIGADO (nao esconde nem zera 00 o que ja existe). Flag explicita vence.
+  const baseNaoPreencher = variacao.baseNaoPreencher ?? (baseCores.length === 0)
+  const acessorioNaoPreencher = variacao.acessorioNaoPreencher ?? true
   // Candidatos do seletor de foto por cor: as fotos da galeria `imagens` do produto (so
   // as que vieram populadas com url, depth 1). O MediaPicker abre mostrando so estas.
   const galeria = (product.imagens ?? [])
@@ -342,6 +346,7 @@ export function ProductColors({ product, change, disabled, errorField }: FieldPr
         rotuloId="bb-variacao-baseRotulo"
         rotulo={variacao.baseRotulo ?? ''}
         naoPreencher={baseNaoPreencher}
+        marcarParaPreencher
         onRotulo={(v) => change('variacao.baseRotulo', v)}
         onNaoPreencher={(v) => change('variacao.baseNaoPreencher', v)}
         colors={baseCores}
