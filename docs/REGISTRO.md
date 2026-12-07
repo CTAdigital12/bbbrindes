@@ -1482,3 +1482,32 @@ preserva as cores cadastradas para uma eventual reativação.
 
 Build e 213 testes do painel passaram. A validação no navegador local conferiu
 o cadastro, os dois estados ao salvar e reabrir e a prévia do código CRM.
+
+## 07/12/2026 16:30 BRT (segunda): aba Cores, bloco Base vira "Preencher" e começa desligado
+
+Na branch `feat/admin-base-toggle-preencher` (PR #205, mergeada no master 01d2b1a e
+deployada no Railway), o bloco Base da aba Cores passou a se comportar igual ao
+Acessório. O rótulo virou Preencher (antes "Não preencher") e o toggle usa o sentido
+positivo (prop `marcarParaPreencher`). O bloco começa desligado em produto novo ou sem
+cor base; produto que já tem cores base continua ligado, com as cores visíveis e o
+código do CRM intacto (não vira `00`). O default do toggle ficou
+`baseNaoPreencher ?? (baseCores.length === 0)` e a flag explícita do produto sempre vence.
+Mudança só no admin (ProductColors.tsx), sem migração; o site (Pages) não foi afetado.
+
+Validação: CI verde (Backend e Frontend). Antes de subir, testado num Postgres Docker
+isolado (container novo, banco vazio, admin de teste), confirmando produto novo começando
+desligado, o toggle abrindo a paleta, e produto com cores continuando ligado ao salvar e
+reabrir. Fabio aprovou e o backend foi deployado em produção (/api/produtos 200, 201
+produtos; /admin 200).
+
+Deploy (como fazer certo, pra não repetir o tropeço de hoje): de um checkout limpo do
+master, na raiz do repo (não dentro de `backend/`), com `railway link` no projeto
+heartfelt-courtesy, rodar `railway up backend --path-as-root --ci`. Rodar de dentro de
+`backend/` dá `os error 2` (procura `backend/backend`); rodar de um worktree de outro
+branch subiria o código errado. Mudança só de código (sem schema) é deploy simples: o
+healthcheck em `/api/produtos` segura a versão atual se o build quebrar. Schema novo exige
+`ensure-schema` antes.
+
+Onde paramos: PR #205 no ar em produção; front/Pages não afetado. Pendências de outras
+frentes seguem (variações de acessório do item 8, mínimo da tabela de preço), fora deste
+escopo.
