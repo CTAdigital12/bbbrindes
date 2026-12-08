@@ -382,6 +382,29 @@ export const Produtos: CollectionConfig = {
       ],
     },
 
+    // Cores de impressao (item 9910008, planilha de precos aba "Impressoes"). Maximo de
+    // cores de impressao (spot) do produto; as opcoes do cliente sao 0..max (0 = sem
+    // impressao). Cromia (full color) e um metodo a parte e NAO entra nesta contagem.
+    // Importado por src/scripts/import-cores-impressao.ts (match por codigoSite). Como
+    // os demais campos top-level, sai no payload REST (/api/produtos) que o site consome.
+    {
+      name: 'coresImpressaoMax',
+      type: 'number',
+      label: 'Maximo de cores de impressao',
+      min: 0,
+      validate: (value: unknown) => {
+        if (value === null || value === undefined) return true
+        if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+          return 'Use um numero inteiro maior ou igual a 0.'
+        }
+        return true
+      },
+      admin: {
+        description:
+          'Maximo de cores de impressao (spot) do produto. O cliente escolhe de 0 ate este valor (0 = sem impressao). Cromia (full color) e um metodo a parte.',
+      },
+    },
+
     // Visibilidade por canal (a planilha e mestre de varios canais).
     {
       name: 'canais',

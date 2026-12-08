@@ -19,6 +19,7 @@
     "reset:produtos": "cross-env NODE_OPTIONS=--no-deprecation PAYLOAD_DB_PUSH=false payload run src/scripts/reset-produtos.ts",
     "seed:squeeze": "cross-env NODE_OPTIONS=--no-deprecation PAYLOAD_DB_PUSH=false payload run src/seed/produto-squeeze.ts",
     "seed:catalogo": "cross-env NODE_OPTIONS=--no-deprecation PAYLOAD_DB_PUSH=false payload run src/seed/catalogo.ts",
+    "import:cores-impressao": "cross-env NODE_OPTIONS=--no-deprecation PAYLOAD_DB_PUSH=false payload run src/scripts/import-cores-impressao.ts",
     "smoke:admin": "playwright test"
   },
   "dependencies": {
