@@ -1,6 +1,6 @@
 import { getProductIssue } from './product-validation'
 import { mediaID, type Product } from './model'
-const editable = ['nome', 'codigoSite', 'codigoCigam', 'subtitulo', 'headline', 'descricaoCurta', 'descricaoCompleta', 'beneficios', 'idealPara', 'diferenciais', 'categorias', 'ecologico', 'quantidadeMinima', 'imagens', 'imagemAmbientada', 'imagemDimensoes', 'cores', 'variacao', 'videoUrl', 'selos', 'seo', 'especificacoes', 'logistica', 'impressao', 'canais', 'argumentoComercial', 'faixaPreco', 'destaques'] as const
+const editable = ['nome', 'codigoSite', 'codigoCigam', 'subtitulo', 'headline', 'descricaoCurta', 'descricaoCompleta', 'beneficios', 'idealPara', 'diferenciais', 'categorias', 'ecologico', 'quantidadeMinima', 'imagens', 'imagemAmbientada', 'imagemDimensoes', 'cores', 'variacao', 'videoUrl', 'selos', 'seo', 'especificacoes', 'logistica', 'impressao', 'coresImpressaoMax', 'canais', 'argumentoComercial', 'faixaPreco', 'destaques'] as const
 export function plainText(value: unknown): string {
   if (typeof value === 'string') return value
   const node = value as { text?: string; root?: { children?: unknown[] }; children?: unknown[] } | null

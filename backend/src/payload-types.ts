@@ -348,6 +348,10 @@ export interface Produto {
      */
     metodos?: string | null;
   };
+  /**
+   * Maximo de cores de impressao (spot) do produto. O cliente escolhe de 0 ate este valor (0 = sem impressao). Cromia (full color) e um metodo a parte.
+   */
+  coresImpressaoMax?: number | null;
   canais?: {
     site?: boolean | null;
     tabelaRevenda?: boolean | null;
@@ -812,7 +816,7 @@ export interface Revendedore {
   collection: 'revendedores';
 }
 /**
- * Administradores que entram no painel. Cada um acessa com o proprio e-mail e senha.
+ * Contas do painel e seus níveis de acesso.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "users".
@@ -888,6 +892,20 @@ export interface LogsEntrega {
    * Mensagem de erro quando a entrega falhou.
    */
   erro?: string | null;
+  /**
+   * Categorias agregadas dos produtos do pedido (nao e PII).
+   */
+  categorias?: string[] | null;
+  /**
+   * Parametros de campanha, quando o site enviou (nao e PII).
+   */
+  utm?: {
+    source?: string | null;
+    medium?: string | null;
+    campaign?: string | null;
+    term?: string | null;
+    content?: string | null;
+  };
   updatedAt: string;
   createdAt: string;
 }
@@ -1137,6 +1155,7 @@ export interface ProdutosSelect<T extends boolean = true> {
         sleeve?: T;
         metodos?: T;
       };
+  coresImpressaoMax?: T;
   canais?:
     | T
     | {
@@ -1460,6 +1479,16 @@ export interface LogsEntregaSelect<T extends boolean = true> {
   totalUnidades?: T;
   consentimento?: T;
   erro?: T;
+  categorias?: T;
+  utm?:
+    | T
+    | {
+        source?: T;
+        medium?: T;
+        campaign?: T;
+        term?: T;
+        content?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
 }
