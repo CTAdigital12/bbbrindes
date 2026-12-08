@@ -10,6 +10,7 @@ import { useNomeCategoria } from "@/lib/categorias-context";
 import { WA, nb } from "@/data/home-joy";
 import { imgSrc } from "@/lib/asset";
 import Icon from "@/components/Icon";
+import SeletorCoresImpressao from "@/components/SeletorCoresImpressao";
 import Link from "next/link";
 
 // PDP (galeria + configurador + barra de compra fixa) espelhando a funcao
@@ -79,6 +80,11 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   // Quantidade minima do pedido: vem do Payload por produto (quantidadeMinima),
   // com fallback em 100 para produtos sem o campo (edge de cadastro).
   const minQtd = produto.quantidadeMinima ?? 100;
+
+  // Numero maximo de cores de impressao (da logo) que o produto aceita. 0 (ou
+  // campo ausente no backend) = sem impressao configuravel: o seletor por faixa
+  // nao aparece e nada trava (a unica opcao seria "Sem impressao").
+  const coresMax = produto.coresImpressaoMax ?? 0;
 
   // Video da linha (YouTube): converte a URL de watch em embed.
   const ytId = produto.videoUrl?.match(/[?&]v=([\w-]+)/)?.[1];
@@ -155,6 +161,14 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   // de milhar ao sair do campo. A 1a inicia com o minimo; as outras vazias.
   const [qtdsStr, setQtdsStr] = useState<string[]>([fmt(minQtd), "", ""]);
   const [erroQtd, setErroQtd] = useState<boolean[]>([false, false, false]);
+  // Escolha de cores de impressao POR FAIXA (slot 0..2), alinhada aos campos de
+  // quantidade. null = ainda nao escolhido. `faixaAtiva` controla a REVELACAO
+  // PROGRESSIVA: so o seletor da faixa focada aparece por vez (a escolha de cada
+  // faixa persiste mesmo quando o seletor some). `erroCor` marca a faixa com
+  // quantidade que ficou sem escolha ao tentar adicionar.
+  const [coresImpr, setCoresImpr] = useState<(number | null)[]>([null, null, null]);
+  const [faixaAtiva, setFaixaAtiva] = useState<number | null>(null);
+  const [erroCor, setErroCor] = useState<boolean[]>([false, false, false]);
   const [sbOn, setSbOn] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
 
@@ -263,8 +277,16 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     setQtdsStr((a) => a.map((x, i) => (i === slot ? v.replace(/\D/g, "") : x)));
   }
   function aoFocarSlot(slot: number) {
+    // Revelacao progressiva: focar uma faixa torna-a a ativa (mostra o seletor de
+    // cores de impressao dela e esconde o das outras).
+    setFaixaAtiva(slot);
     // Tira a formatacao enquanto edita (so digitos).
     setQtdsStr((a) => a.map((x, i) => (i === slot ? x.replace(/\D/g, "") : x)));
+  }
+
+  function escolherCoresImpr(slot: number, n: number) {
+    setCoresImpr((a) => a.map((x, i) => (i === slot ? n : x)));
+    setErroCor((a) => (a[slot] ? a.map((x, i) => (i === slot ? false : x)) : a));
   }
   function aoSairSlot(slot: number) {
     // Formata o milhar ao sair do campo.
@@ -291,7 +313,31 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     }
     setErroQtd([false, false, false]);
 
+    // Cada faixa com quantidade valida PRECISA de uma escolha de cores de impressao
+    // (0 = "sem impressao" vale, mas tem que ser escolhido; nao pode ficar null). So
+    // exige quando o produto tem impressao configuravel (coresMax >= 1); com 0 a
+    // unica opcao seria "sem impressao" e nada trava. A trava obrigatoria tambem roda
+    // na /orcamento; aqui so evita que o item entre no carrinho sem a escolha.
+    if (coresMax >= 1) {
+      const errosCor = qtdsNum.map((n, i) => n >= minQtd && coresImpr[i] === null);
+      if (errosCor.some(Boolean)) {
+        setErroCor(errosCor);
+        const primeiro = errosCor.findIndex(Boolean);
+        setFaixaAtiva(primeiro);
+        qinRefs.current[primeiro]?.focus();
+        toast("Escolha o número de cores de impressão de cada faixa");
+        return;
+      }
+    }
+    setErroCor([false, false, false]);
+
     const qtds = qtdsNum.filter((n) => n >= minQtd);
+    // coresImpressao alinhado a `qtds` (mesmo filtro das quantidades): com coresMax 0
+    // a escolha vira 0 ("sem impressao") em todas as faixas; senao usa a escolha feita.
+    const coresImpressao = qtdsNum
+      .map((n, slot) => ({ n, slot }))
+      .filter(({ n }) => n >= minQtd)
+      .map(({ slot }) => (coresMax >= 1 ? coresImpr[slot] : 0));
     const corSel = baseCores.find((c) => c.nome === corBaseNome);
     adicionar({
       produtoSlug: produto.slug,
@@ -303,6 +349,10 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
       qtds,
       // Carrega o minimo do produto no item, pra validacao por produto na /orcamento.
       quantidadeMinima: minQtd,
+      // Escolha de cores de impressao por faixa + o maximo do produto (pra editar/
+      // validar na /orcamento).
+      coresImpressao,
+      coresImpressaoMax: coresMax,
       // imagem crua (o display resolve via imgSrc): foto da cor escolhida ou a 1a.
       imagem: corSel?.imagem || imagens[0],
       codigoSite: produto.codigoSite,
@@ -551,6 +601,21 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
                 O pedido mínimo é de {fmt(minQtd)} unidades. Para volumes menores, fale com o
                 especialista.
               </div>
+
+              {/* Cores de impressao da logo, POR FAIXA, com revelacao progressiva:
+                  so o seletor da faixa ativa (focada) aparece; a escolha de cada
+                  faixa persiste. So renderiza quando o produto aceita impressao
+                  (coresMax >= 1) e a faixa ativa tem quantidade. */}
+              {coresMax >= 1 && faixaAtiva !== null && qtdsNum[faixaAtiva] > 0 && (
+                <SeletorCoresImpressao
+                  max={coresMax}
+                  valor={coresImpr[faixaAtiva]}
+                  onEscolher={(n) => escolherCoresImpr(faixaAtiva, n)}
+                  qtd={qtdsNum[faixaAtiva]}
+                  erro={erroCor[faixaAtiva]}
+                  idGrupo="impr-pdp"
+                />
+              )}
             </div>
 
             <div className="buy" id="buyrow" ref={buyRef}>

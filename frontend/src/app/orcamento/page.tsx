@@ -5,12 +5,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useCart, somaQtds, coresDoItem } from "@/lib/cart";
+import { useCart, somaQtds, coresDoItem, coresImprEfetiva } from "@/lib/cart";
 import { imgSrc } from "@/lib/asset";
 import { WA } from "@/data/home-joy";
 import { mascaraTelefone } from "@/lib/mask";
 import { lerUtm } from "@/lib/utm";
 import Icon from "@/components/Icon";
+import SeletorCoresImpressao from "@/components/SeletorCoresImpressao";
 
 // Pagina de orcamento espelhando a funcao orcamento() do mockup funcional da
 // Joy, com as classes verbatim do design-system.css (.empty, .ptitle, .orc, .list, .oi,
@@ -42,10 +43,13 @@ const PASSOS: [string, string][] = [
 ];
 
 export default function OrcamentoPage() {
-  const { itens, alterarQuantidade, remover, limpar } = useCart();
+  const { itens, alterarQuantidade, definirCoresImpressao, remover, limpar } = useCart();
   const router = useRouter();
   const [form, setForm] = useState<Form>({ nome: "", empresa: "", telefone: "", email: "" });
   const [erros, setErros] = useState<Erros>({});
+  // Faixas (item k, slot) com quantidade e SEM escolha de cores de impressao, pra
+  // marcar o seletor em erro e travar o envio. Chave: `${k}-${slot}`.
+  const [errosCores, setErrosCores] = useState<Record<string, boolean>>({});
   const [consentimento, setConsentimento] = useState(false);
   const [erroConsent, setErroConsent] = useState(false);
   // Honeypot: campo escondido que humano nao preenche; se vier com valor, o
@@ -70,13 +74,44 @@ export default function OrcamentoPage() {
     return Object.keys(e).length === 0;
   }
 
+  // Toda faixa com quantidade > 0 precisa de uma escolha explicita de cores de
+  // impressao (so para produtos com impressao configuravel, coresImpressaoMax >= 1;
+  // com 0 a unica opcao e "Sem impressao" e nada trava). Marca as faixas sem escolha
+  // e devolve false se houver alguma, bloqueando o envio.
+  function validarCores(): boolean {
+    const e: Record<string, boolean> = {};
+    itens.forEach((it, k) => {
+      if ((it.coresImpressaoMax ?? 0) < 1) return;
+      it.qtds.forEach((q, slot) => {
+        if (q > 0 && coresImprEfetiva(it, slot) === null) e[`${k}-${slot}`] = true;
+      });
+    });
+    setErrosCores(e);
+    return Object.keys(e).length === 0;
+  }
+
+  // Grava a escolha de uma faixa e limpa o erro daquela faixa (se houver).
+  function escolherCores(k: number, slot: number, n: number) {
+    definirCoresImpressao(k, slot, n);
+    const key = `${k}-${slot}`;
+    setErrosCores((atual) => {
+      if (!atual[key]) return atual;
+      const rest = { ...atual };
+      delete rest[key];
+      return rest;
+    });
+  }
+
   async function enviar(ev: React.FormEvent) {
     ev.preventDefault();
     if (itens.length === 0 || enviando) return;
     const camposOk = validar();
+    // Trava obrigatoria: nenhuma faixa com quantidade pode ir sem a escolha de cores
+    // de impressao (marca as faixas em erro).
+    const coresOk = validarCores();
     // LGPD obrigatorio: sem o aceite, bloqueia o envio e marca o checkbox.
     if (!consentimento) setErroConsent(true);
-    if (!camposOk || !consentimento) return;
+    if (!camposOk || !consentimento || !coresOk) return;
 
     setEnviando(true);
     setErroEnvio(null);
@@ -88,13 +123,17 @@ export default function OrcamentoPage() {
     // do backend soma todas). "website" e o honeypot.
     const itensLead = itens.flatMap((it) => {
       const cor = coresDoItem(it) || undefined;
-      const faixas = it.qtds.filter((n) => n > 0);
-      const lista = faixas.length > 0 ? faixas : [0];
-      return lista.map((q) => ({
+      // Mantem o slot de cada faixa pra alinhar a escolha de cores de impressao.
+      const faixas = it.qtds.map((q, slot) => ({ q, slot })).filter(({ q }) => q > 0);
+      const lista = faixas.length > 0 ? faixas : [{ q: 0, slot: 0 }];
+      return lista.map(({ q, slot }) => ({
         produtoSlug: it.produtoSlug,
         nome: it.nome,
         cor,
         quantidade: q,
+        // Numero de cores de impressao da faixa (0 = sem impressao). O envio so passa
+        // quando toda faixa tem escolha (validarCores); o `?? 0` e so rede de seguranca.
+        coresImpressao: coresImprEfetiva(it, slot) ?? 0,
         codigoSite: it.codigoSite,
       }));
     });
@@ -223,6 +262,28 @@ export default function OrcamentoPage() {
                     {abaixo && (
                       <div className="warn on">
                         Cada quantidade deve ser no mínimo {fmt(minItem)} unidades.
+                      </div>
+                    )}
+                    {/* Cores de impressao por faixa: so quando o produto aceita
+                        impressao (coresImpressaoMax >= 1). Mostra a escolha de cada
+                        faixa e permite ajustar; faixa sem escolha fica marcada e trava
+                        o envio (validarCores). */}
+                    {(it.coresImpressaoMax ?? 0) >= 1 && (
+                      <div className="imprlist">
+                        {it.qtds.map((q, slot) =>
+                          q > 0 ? (
+                            <SeletorCoresImpressao
+                              key={slot}
+                              max={it.coresImpressaoMax ?? 0}
+                              valor={coresImprEfetiva(it, slot)}
+                              onEscolher={(n) => escolherCores(k, slot, n)}
+                              qtd={q}
+                              erro={!!errosCores[`${k}-${slot}`]}
+                              compacto
+                              idGrupo={`impr-${k}-${slot}`}
+                            />
+                          ) : null,
+                        )}
                       </div>
                     )}
                   </div>
@@ -379,6 +440,11 @@ export default function OrcamentoPage() {
           {erroConsent && (
             <div className="warn on" role="alert">
               Para enviar, marque o aceite da Política de Privacidade.
+            </div>
+          )}
+          {Object.keys(errosCores).length > 0 && (
+            <div className="warn on" role="alert">
+              Escolha o número de cores de impressão de cada faixa marcada na lista de itens.
             </div>
           )}
 

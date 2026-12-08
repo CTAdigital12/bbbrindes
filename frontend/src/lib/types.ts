@@ -83,6 +83,11 @@ export type Produto = {
   // da planilha, ex.: "Serigrafia cilindrica/ tampografia"). Opcional; exibido como
   // informacao na PDP (o cliente nao escolhe mais a tecnica: depende da arte).
   metodosImpressao?: string;
+  // Numero MAXIMO de cores de impressao (da logo) que o produto aceita (Payload:
+  // coresImpressaoMax, inteiro). A PDP mostra os botoes 0..coresImpressaoMax por
+  // faixa de quantidade (0 = "Sem impressao"). Opcional: quando ausente (backend
+  // ainda sem o campo) o front trata como 0 (so "Sem impressao"), sem bloquear.
+  coresImpressaoMax?: number;
 };
 
 // Categorias do produto para filtrar/contar no catalogo, com fallback no primario

@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
-import { useCart, coresDoItem } from "@/lib/cart";
+import { useCart, coresDoItem, coresImprEfetiva, rotuloCoresImpr } from "@/lib/cart";
 import { useCartUI } from "@/lib/cart-ui";
 import { imgSrc } from "@/lib/asset";
 import Icon from "@/components/Icon";
@@ -77,7 +77,10 @@ export default function CartDrawer() {
             itens.map((it, k) => {
               const src = imgSrc(it.imagem);
               const cores = coresDoItem(it);
-              const qtds = it.qtds.filter((n) => n > 0);
+              // Mantem o slot pra anexar a escolha de cores de impressao ao chip da
+              // faixa (so quando o produto aceita impressao, coresImpressaoMax >= 1).
+              const faixas = it.qtds.map((q, slot) => ({ q, slot })).filter(({ q }) => q > 0);
+              const temImpr = (it.coresImpressaoMax ?? 0) >= 1;
               return (
                 <div className="ci" key={`${it.produtoSlug}-${it.corBase ?? ""}-${it.corAcessorio ?? ""}-${k}`}>
                   {src ? (
@@ -101,11 +104,14 @@ export default function CartDrawer() {
                       {cores}
                     </small>
                     <div className="qchips">
-                      {qtds.map((n, qi) => (
-                        <span className="qchip" key={qi}>
-                          {fmt(n)} unidades
-                        </span>
-                      ))}
+                      {faixas.map(({ q, slot }) => {
+                        const imp = temImpr ? rotuloCoresImpr(coresImprEfetiva(it, slot)) : "";
+                        return (
+                          <span className="qchip" key={slot}>
+                            {fmt(q)} unidades{imp ? ` · ${imp}` : ""}
+                          </span>
+                        );
+                      })}
                     </div>
                   </div>
                   <button

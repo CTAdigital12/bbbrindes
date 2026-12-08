@@ -56,6 +56,10 @@ type ProdutoDoc = {
   destaques?: Produto["destaques"];
   logistica?: { materiaPrima?: string };
   impressao?: { metodos?: string };
+  // Numero maximo de cores de impressao aceitas pelo produto (contrato fechado com
+  // o backend). Ausente em produto antigo = sem o campo (o mapper deixa undefined e
+  // o front trata como 0, so "Sem impressao").
+  coresImpressaoMax?: number;
 };
 
 // Cor sem hex definido (o dado de cor estruturado ainda nao veio do Plinio):
@@ -180,6 +184,12 @@ function mapear(doc: ProdutoDoc): Produto {
     videoUrl: doc.videoUrl || undefined,
     quantidadeMinima: typeof doc.quantidadeMinima === "number" ? doc.quantidadeMinima : undefined,
     metodosImpressao: doc.impressao?.metodos?.trim() || undefined,
+    // So entra quando o backend mandou um inteiro >= 0; senao fica undefined (o
+    // front assume 0 = "Sem impressao", sem bloquear o orcamento).
+    coresImpressaoMax:
+      typeof doc.coresImpressaoMax === "number" && doc.coresImpressaoMax >= 0
+        ? Math.trunc(doc.coresImpressaoMax)
+        : undefined,
   };
 }
 
