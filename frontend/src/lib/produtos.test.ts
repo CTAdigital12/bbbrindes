@@ -113,6 +113,18 @@ describe("getProdutoBySlug", () => {
     });
   });
 
+  it("mapeia coresImpressaoMax (e deixa undefined quando o backend nao manda)", async () => {
+    mockFetchJson({
+      docs: [{ slug: "com-impressao", nome: "Com Impressao", coresImpressaoMax: 4 }],
+    });
+    const p = await getProdutoBySlug("com-impressao");
+    expect(p!.coresImpressaoMax).toBe(4);
+
+    mockFetchJson({ docs: [{ slug: "sem-campo", nome: "Sem Campo" }] });
+    const q = await getProdutoBySlug("sem-campo");
+    expect(q!.coresImpressaoMax).toBeUndefined();
+  });
+
   it("produto sem variacao nasce base-only (acessorio nao preencher)", async () => {
     mockFetchJson({
       docs: [{ slug: "legado-cor-unica", nome: "Legado", cores: [{ nome: "Azul", hex: "#0000ff" }] }],

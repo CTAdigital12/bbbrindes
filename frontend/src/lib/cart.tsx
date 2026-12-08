@@ -28,6 +28,16 @@ export type ItemOrcamento = {
   // Opcional e ADITIVO: item antigo do localStorage vem sem o campo, e quem consome
   // cai no fallback (?? 100). Permite validar o minimo por produto na /orcamento.
   quantidadeMinima?: number;
+  // Escolha de cores de impressao (da logo) POR FAIXA, alinhada ao array `qtds`
+  // (mesmo indice). Cada posicao: inteiro 0..coresImpressaoMax escolhido pelo
+  // cliente (0 = "Sem impressao"), ou `null` = ainda nao escolhido. ADITIVO: item
+  // antigo do localStorage vem sem o campo (vira [] -> todas null na normalizacao).
+  coresImpressao?: (number | null)[];
+  // Numero maximo de cores de impressao do produto (gravado no ADD a partir de
+  // produto.coresImpressaoMax). Define as opcoes (0..max) e serve pra validar/editar
+  // a escolha na /orcamento. Opcional e ADITIVO: ausente (item antigo ou backend sem
+  // o campo) = 0, ou seja, so "Sem impressao", sem travar o envio.
+  coresImpressaoMax?: number;
 };
 
 // Shape legado do item (antes da reuniao Joy): cor unica como string + 1 quantidade.
@@ -48,6 +58,9 @@ type CartContextValue = {
   // Altera UMA das quantidades (slot 0..2) de um item. Permite 0 (faixa vazia);
   // a regra de minimo e exibida na UI, nao travada aqui.
   alterarQuantidade: (index: number, slot: number, quantidade: number) => void;
+  // Define a escolha de cores de impressao de UMA faixa (slot 0..2) de um item.
+  // `valor` = inteiro 0..max (preso ao max do item) ou null (limpa a escolha).
+  definirCoresImpressao: (index: number, slot: number, valor: number | null) => void;
   remover: (index: number) => void;
   limpar: () => void;
 };
@@ -70,6 +83,27 @@ export function coresDoItem(it: ItemOrcamento): string {
   return partes.join(" · ");
 }
 
+// Rotulo curto da escolha de cores de impressao de uma faixa, para exibir na
+// gaveta, no orcamento e na confirmacao. 0 = "Sem impressao"; 1 = "1 cor"; N >= 2 =
+// "N cores". null (ainda nao escolhido) devolve string vazia.
+export function rotuloCoresImpr(n: number | null | undefined): string {
+  if (n === 0) return "Sem impressão";
+  if (typeof n === "number" && n >= 1) return `${n} ${n === 1 ? "cor" : "cores"}`;
+  return "";
+}
+
+// Escolha EFETIVA de cores de impressao de uma faixa (slot). Com max 0 (produto
+// sem o campo ou item legado) a unica opcao e "Sem impressao" (0), entao a faixa e
+// sempre considerada escolhida (devolve 0). Com max >= 1, devolve a escolha salva
+// ou null (ainda sem escolha). E a fonte unica da verdade para EXIBIR, VALIDAR e
+// ENVIAR a escolha; mantem o front consistente mesmo em item legado/corrompido.
+export function coresImprEfetiva(it: ItemOrcamento, slot: number): number | null {
+  const max = typeof it.coresImpressaoMax === "number" ? it.coresImpressaoMax : 0;
+  if (max <= 0) return 0;
+  const v = it.coresImpressao?.[slot];
+  return typeof v === "number" ? v : null;
+}
+
 // Normaliza qualquer item (novo OU legado) para o shape atual. MIGRACAO: converte
 // o item antigo ({cor, quantidade}) para o novo ({corBase: cor, qtds: [quantidade]})
 // sem jogar fora nada que o usuario ja tinha salvo. Tolerante a dado corrompido.
@@ -79,10 +113,31 @@ export function normalizarItem(raw: ItemLegado): ItemOrcamento {
     : typeof raw.quantidade === "number"
       ? [raw.quantidade]
       : [];
-  const qtds = qtdsBrutas
+  // Guarda o indice ORIGINAL de cada faixa positiva, pra alinhar coresImpressao ao
+  // compactar/truncar qtds (o array de cores segue o mesmo filtro das quantidades).
+  const pares = qtdsBrutas
     .map((n) => Math.trunc(Number(n)))
-    .filter((n) => Number.isFinite(n) && n > 0)
+    .map((n, i) => ({ n, i }))
+    .filter(({ n }) => Number.isFinite(n) && n > 0)
     .slice(0, 3);
+  const qtds = pares.map(({ n }) => n);
+  const coresImpressaoMax =
+    typeof raw.coresImpressaoMax === "number" && raw.coresImpressaoMax >= 0
+      ? Math.trunc(raw.coresImpressaoMax)
+      : 0;
+  // Alinha coresImpressao a qtds: para cada faixa mantida, preserva a escolha salva
+  // (inteiro 0..max) ou cai em null (nao escolhido). Item legado (sem o campo) vira
+  // tudo null; com max 0 isso nao trava nada (coresImprEfetiva devolve 0).
+  const ciBruto = Array.isArray(raw.coresImpressao) ? raw.coresImpressao : [];
+  const coresImpressao = pares.map(({ i }) => {
+    const v = ciBruto[i];
+    return typeof v === "number" &&
+      Number.isInteger(v) &&
+      v >= 0 &&
+      v <= coresImpressaoMax
+      ? v
+      : null;
+  });
   return {
     produtoSlug: typeof raw.produtoSlug === "string" ? raw.produtoSlug : "",
     nome: typeof raw.nome === "string" ? raw.nome : "",
@@ -97,6 +152,8 @@ export function normalizarItem(raw: ItemLegado): ItemOrcamento {
     // Aditivo: item legado (sem o campo) fica undefined e cai no fallback na UI.
     quantidadeMinima:
       typeof raw.quantidadeMinima === "number" ? raw.quantidadeMinima : undefined,
+    coresImpressao,
+    coresImpressaoMax,
   };
 }
 
@@ -151,9 +208,32 @@ export function CartProvider({ children }: { children: ReactNode }) {
       atual.map((it, i) => {
         if (i !== index) return it;
         const qtds = it.qtds.slice(0, 3);
+        const ci = (it.coresImpressao ?? []).slice(0, 3);
         while (qtds.length <= slot && qtds.length < 3) qtds.push(0);
         qtds[slot] = Math.max(0, Math.trunc(Number.isFinite(quantidade) ? quantidade : 0));
-        return { ...it, qtds };
+        // Mantem coresImpressao alinhado a qtds: faixa nova nasce sem escolha (null);
+        // faixa zerada perde a escolha (volta a null). So a VISIBILIDADE muda; a
+        // escolha de uma faixa que continua com quantidade e preservada.
+        while (ci.length < qtds.length) ci.push(null);
+        ci.length = qtds.length;
+        if (qtds[slot] === 0) ci[slot] = null;
+        return { ...it, qtds, coresImpressao: ci };
+      }),
+    );
+  }
+
+  function definirCoresImpressao(index: number, slot: number, valor: number | null) {
+    if (slot < 0 || slot > 2) return;
+    setItens((atual) =>
+      atual.map((it, i) => {
+        if (i !== index) return it;
+        const max = typeof it.coresImpressaoMax === "number" ? it.coresImpressaoMax : 0;
+        const ci = (it.coresImpressao ?? []).slice(0, 3);
+        // Alinha o array ao tamanho de qtds antes de gravar a escolha do slot.
+        while (ci.length < it.qtds.length) ci.push(null);
+        ci[slot] =
+          valor === null ? null : Math.min(Math.max(0, Math.trunc(valor)), Math.max(0, max));
+        return { ...it, coresImpressao: ci };
       }),
     );
   }
@@ -171,7 +251,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   return (
     <CartContext.Provider
-      value={{ itens, totalItens, totalProdutos, adicionar, alterarQuantidade, remover, limpar }}
+      value={{
+        itens,
+        totalItens,
+        totalProdutos,
+        adicionar,
+        alterarQuantidade,
+        definirCoresImpressao,
+        remover,
+        limpar,
+      }}
     >
       {children}
     </CartContext.Provider>

@@ -1,7 +1,16 @@
 import type { ReactNode } from "react";
 import { describe, it, expect, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-import { CartProvider, useCart, coresDoItem, somaQtds, normalizarItem, type ItemOrcamento } from "./cart";
+import {
+  CartProvider,
+  useCart,
+  coresDoItem,
+  coresImprEfetiva,
+  rotuloCoresImpr,
+  somaQtds,
+  normalizarItem,
+  type ItemOrcamento,
+} from "./cart";
 
 // Carrinho de orcamento e funcionalidade critica (CLAUDE.md regra 19). Estes
 // testes exercitam o hook real dentro do CartProvider, incluindo a persistencia
@@ -152,5 +161,69 @@ describe("helpers de exibicao do item", () => {
     const n = normalizarItem({ produtoSlug: "p", nome: "P", cor: "Azul", quantidade: 500 });
     expect(n.corBase).toBe("Azul");
     expect(n.qtds).toEqual([500]);
+  });
+});
+
+describe("cores de impressao por faixa", () => {
+  it("normalizarItem alinha coresImpressao a qtds e respeita o max", () => {
+    const n = normalizarItem({
+      produtoSlug: "p",
+      nome: "P",
+      qtds: [500, 0, 1000],
+      // slot 2 (1000) tem escolha 2; slot 0 vem invalido (acima do max) -> null.
+      coresImpressao: [9, null, 2],
+      coresImpressaoMax: 3,
+    });
+    // qtds compacta os zeros; coresImpressao segue o MESMO filtro por indice.
+    expect(n.qtds).toEqual([500, 1000]);
+    expect(n.coresImpressao).toEqual([null, 2]);
+    expect(n.coresImpressaoMax).toBe(3);
+  });
+
+  it("item legado (sem o campo) vira max 0 e escolhas nulas", () => {
+    const n = normalizarItem({ produtoSlug: "p", nome: "P", cor: "Azul", quantidade: 500 });
+    expect(n.coresImpressaoMax).toBe(0);
+    expect(n.coresImpressao).toEqual([null]);
+  });
+
+  it("coresImprEfetiva: max 0 sempre resolve 0; max>=1 exige escolha", () => {
+    const semImpr = item({ coresImpressaoMax: 0, coresImpressao: [null] });
+    // Sem impressao configuravel: a faixa e sempre considerada escolhida (0).
+    expect(coresImprEfetiva(semImpr, 0)).toBe(0);
+    const comImpr = item({ coresImpressaoMax: 3, coresImpressao: [null, 2] });
+    // Faixa sem escolha -> null (trava o envio); faixa com escolha -> o valor.
+    expect(coresImprEfetiva(comImpr, 0)).toBeNull();
+    expect(coresImprEfetiva(comImpr, 1)).toBe(2);
+  });
+
+  it("definirCoresImpressao grava a escolha presa ao max do item", () => {
+    const { result } = montar();
+    act(() => result.current.adicionar(item({ qtds: [500], coresImpressaoMax: 3 })));
+    act(() => result.current.definirCoresImpressao(0, 0, 2));
+    expect(result.current.itens[0].coresImpressao?.[0]).toBe(2);
+    // Acima do max e preso no max (3); 0 vale ("sem impressao").
+    act(() => result.current.definirCoresImpressao(0, 0, 9));
+    expect(result.current.itens[0].coresImpressao?.[0]).toBe(3);
+    act(() => result.current.definirCoresImpressao(0, 0, 0));
+    expect(result.current.itens[0].coresImpressao?.[0]).toBe(0);
+  });
+
+  it("alterarQuantidade zera a escolha de uma faixa esvaziada", () => {
+    const { result } = montar();
+    act(() =>
+      result.current.adicionar(item({ qtds: [500, 1000], coresImpressaoMax: 3, coresImpressao: [1, 2] })),
+    );
+    // Esvazia a 2a faixa: a escolha dela volta a null (faixa sem quantidade).
+    act(() => result.current.alterarQuantidade(0, 1, 0));
+    expect(result.current.itens[0].coresImpressao?.[1]).toBeNull();
+    // A 1a faixa preserva a escolha.
+    expect(result.current.itens[0].coresImpressao?.[0]).toBe(1);
+  });
+
+  it("rotuloCoresImpr: 0 = sem impressao, 1 = 1 cor, N = N cores, null = vazio", () => {
+    expect(rotuloCoresImpr(0)).toBe("Sem impressão");
+    expect(rotuloCoresImpr(1)).toBe("1 cor");
+    expect(rotuloCoresImpr(3)).toBe("3 cores");
+    expect(rotuloCoresImpr(null)).toBe("");
   });
 });
