@@ -79,10 +79,6 @@ export type Produto = {
   // Quantidade minima de pedido (Payload: quantidadeMinima = 50 ou 100). Opcional;
   // quando ausente o front assume 100 (fallback de edge de cadastro).
   quantidadeMinima?: number;
-  // Metodos de impressao/personalizacao aceitos (Payload: impressao.metodos, texto
-  // da planilha, ex.: "Serigrafia cilindrica/ tampografia"). Opcional; exibido como
-  // informacao na PDP (o cliente nao escolhe mais a tecnica: depende da arte).
-  metodosImpressao?: string;
   // Numero MAXIMO de cores de impressao (da logo) que o produto aceita (Payload:
   // coresImpressaoMax, inteiro). A PDP mostra os botoes 0..coresImpressaoMax por
   // faixa de quantidade (0 = "Sem impressao"). Opcional: quando ausente (backend
@@ -109,7 +105,6 @@ export const nomeCategoriaDe = (categorias: Categoria[], slug: string): string =
 export type ProdutoDetalhe = {
   linhaCurta: string; // subtitulo que cita o produto
   abertura: string; // paragrafo de abertura visivel
-  especificacoes: { rotulo: string; valor: string }[];
   beneficios: string[];
   idealPara: string[];
   descricaoCompleta: string[]; // paragrafos atras do "Ver mais"
