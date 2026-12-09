@@ -162,13 +162,6 @@ const run = async () => {
         'Producao para pequenos e grandes volumes',
         'Mais de 25 anos de experiencia em brindes promocionais',
       ],
-      especificacoes: [
-        { rotulo: 'Material', valor: 'Polietileno (PEAD + PEBD), atoxico e livre de BPA' },
-        { rotulo: 'Capacidade', valor: '300 mL' },
-        { rotulo: 'Dimensoes', valor: '7 (L) x 7 (C) x 13,5 (A) cm' },
-        { rotulo: 'Peso unitario', valor: '33 g' },
-        { rotulo: 'Impressao', valor: 'Heat transfer e serigrafia cilindrica' },
-      ],
       seo: {
         titleTag: 'Squeeze 300 mL Personalizado | Brinde Corporativo | BB Brindes',
         metaDescription:

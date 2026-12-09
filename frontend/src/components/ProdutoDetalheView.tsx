@@ -33,37 +33,6 @@ export default function ProdutoDetalheView({ produto }: { produto: Produto }) {
   const livreBpa =
     (d?.selos ?? []).some((s) => /bpa/i.test(s)) ||
     (produto.tags ?? []).some((t) => /bpa/i.test(t));
-  const fibra = /fibra/i.test(produto.material);
-
-  // Dado REAL quando existe; fallback curto do mockup quando o campo vem vazio.
-  const specs =
-    d?.especificacoes && d.especificacoes.length
-      ? d.especificacoes
-      : [
-          {
-            rotulo: "Material",
-            valor: fibra
-              ? "Fibras naturais de coco e madeira de reflorestamento"
-              : produto.material || "Plástico de alta resistência",
-          },
-          { rotulo: "Personalização", valor: "Transfer ou serigrafia" },
-          { rotulo: "Pedido mínimo", valor: `${produto.quantidadeMinima ?? 100} unidades` },
-        ];
-
-  // Metodos de impressao (impressao.metodos, da planilha): citados aqui como
-  // informacao, ja que o cliente nao escolhe mais a tecnica no orcamento (ela
-  // depende da arte e nao muda o preco). Com specs reais do painel, so adiciona
-  // a linha "Personalização" se ainda nao houver uma de impressao/personalizacao;
-  // no fallback, troca o texto generico pelo metodo real do produto.
-  const temSpecsReais = Boolean(d?.especificacoes && d.especificacoes.length);
-  const metodos = produto.metodosImpressao?.trim();
-  const specsFinais = !metodos
-    ? specs
-    : temSpecsReais
-      ? specs.some((s) => /impress|personaliza/i.test(s.rotulo))
-        ? specs
-        : [...specs, { rotulo: "Personalização", valor: metodos }]
-      : specs.map((s) => (/personaliza/i.test(s.rotulo) ? { ...s, valor: metodos } : s));
 
   const ben =
     d?.beneficios && d.beneficios.length
@@ -128,19 +97,6 @@ export default function ProdutoDetalheView({ produto }: { produto: Produto }) {
   return (
     <>
       <div className="specs">
-        <div>
-          <h2 className="h">Especificações</h2>
-          <table className="sp">
-            <tbody>
-              {specsFinais.map((s) => (
-                <tr key={s.rotulo}>
-                  <td>{s.rotulo}</td>
-                  <td>{s.valor}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
         <div>
           <h2 className="h">Principais benefícios</h2>
           <ul className="ben">

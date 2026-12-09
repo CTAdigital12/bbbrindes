@@ -91,15 +91,6 @@ export const Produtos: CollectionConfig = {
       hasMany: true,
       label: 'Diferenciais BB Brindes',
     },
-    {
-      name: 'especificacoes',
-      type: 'array',
-      labels: { singular: 'Especificacao', plural: 'Especificacoes' },
-      fields: [
-        { name: 'rotulo', type: 'text', required: true },
-        { name: 'valor', type: 'text', required: true },
-      ],
-    },
 
     // SEO por produto (S03-02; o SEO estrutural do site fica na S03-07).
     {

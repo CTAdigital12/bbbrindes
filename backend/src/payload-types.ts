@@ -220,13 +220,6 @@ export interface Produto {
   beneficios?: string[] | null;
   idealPara?: string[] | null;
   diferenciais?: string[] | null;
-  especificacoes?:
-    | {
-        rotulo: string;
-        valor: string;
-        id?: string | null;
-      }[]
-    | null;
   seo?: {
     titleTag?: string | null;
     metaDescription?: string | null;
@@ -1065,13 +1058,6 @@ export interface ProdutosSelect<T extends boolean = true> {
   beneficios?: T;
   idealPara?: T;
   diferenciais?: T;
-  especificacoes?:
-    | T
-    | {
-        rotulo?: T;
-        valor?: T;
-        id?: T;
-      };
   seo?:
     | T
     | {

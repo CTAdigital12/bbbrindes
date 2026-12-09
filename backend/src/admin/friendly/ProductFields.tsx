@@ -64,12 +64,7 @@ function Personalization(props: FieldProps) {
   </>
 }
 function Technical(props: FieldProps) {
-  const rows = props.product.especificacoes ?? []
-  function update(index: number, key: string, value: string) { props.change('especificacoes', rows.map((row, i) => i === index ? { ...row, [key]: value } : row)) }
-  return <><div className="row2">{[['materiaPrima', 'Material'], ['dimensoes', 'Dimensões'], ['pesoUnitario', 'Peso unitário'], ['ncm', 'NCM'], ['modeloCaixaMaster', 'Modelo da caixa master'], ['qtdPorCaixa', 'Quantidade por caixa'], ['dimensoesCaixaMaster', 'Dimensões da caixa master'], ['pesoCaixaMaster', 'Peso da caixa master']].map(([field, label]) => <ProductField {...props} key={field} field={`logistica.${field}`} label={label} type={field === 'qtdPorCaixa' ? 'number' : 'text'} />)}</div>
-    <h3>Especificações</h3>{rows.map((row, index) => <div className="bb-spec-row" key={row.id ?? index}><input className="inp" aria-label={`Nome da especificação ${index + 1}`} value={row.rotulo} disabled={props.disabled} onChange={e => update(index, 'rotulo', e.target.value)} /><input className="inp" aria-label={`Valor da especificação ${index + 1}`} value={row.valor} disabled={props.disabled} onChange={e => update(index, 'valor', e.target.value)} /><button type="button" className="btn danger" aria-label={`Remover especificação ${index + 1}`} disabled={props.disabled} onClick={() => props.change('especificacoes', rows.filter((_, i) => i !== index))}>×</button></div>)}
-    <button type="button" className="btn sm" disabled={props.disabled} onClick={() => props.change('especificacoes', [...rows, { rotulo: '', valor: '' }])}>+ Adicionar especificação</button>
-  </>
+  return <div className="row2">{[['materiaPrima', 'Material'], ['dimensoes', 'Dimensões'], ['pesoUnitario', 'Peso unitário'], ['ncm', 'NCM'], ['modeloCaixaMaster', 'Modelo da caixa master'], ['qtdPorCaixa', 'Quantidade por caixa'], ['dimensoesCaixaMaster', 'Dimensões da caixa master'], ['pesoCaixaMaster', 'Peso da caixa master']].map(([field, label]) => <ProductField {...props} key={field} field={`logistica.${field}`} label={label} type={field === 'qtdPorCaixa' ? 'number' : 'text'} />)}</div>
 }
 function SEO(props: FieldProps) {
   const keywords = props.product.seo?.palavrasChave as string[] | undefined

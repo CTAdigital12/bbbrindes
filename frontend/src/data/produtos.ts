@@ -52,17 +52,6 @@ export const produtos: Produto[] = [
         "Squeeze de 300 mL em polietileno atóxico e livre de BPA, com personalização da sua logomarca. Pedidos a partir de 500 unidades.",
       abertura:
         "O Squeeze 300 mL é um brinde promocional prático, leve e funcional, ideal para empresas que querem incentivar hábitos saudáveis enquanto fortalecem a presença da marca no dia a dia de clientes e colaboradores. Fabricado em polietileno atóxico e livre de BPA, oferece alta durabilidade, excelente acabamento e ampla área para personalização, uma solução versátil para campanhas corporativas, eventos e ações de relacionamento.",
-      especificacoes: [
-        { rotulo: "Material", valor: "Polietileno (PEAD + PEBD), atóxico e livre de BPA" },
-        { rotulo: "Capacidade", valor: "300 mL" },
-        { rotulo: "Dimensões", valor: "7 (L) × 7 (C) × 13,5 (A) cm" },
-        { rotulo: "Peso unitário", valor: "33 g" },
-        { rotulo: "Impressão", valor: "Heat transfer e serigrafia cilíndrica" },
-        { rotulo: "Área de impressão (transfer)", valor: "1 lado 75 × 50 mm · 2 lados 226 × 50 mm" },
-        { rotulo: "Área de impressão (serigrafia)", valor: "1 lado 90 × 48 mm · 2 lados 200 × 48 mm" },
-        { rotulo: "Quantidade por caixa", valor: "100 unidades" },
-        { rotulo: "NCM", valor: "3924.90.00" },
-      ],
       beneficios: [
         "Polietileno atóxico e livre de BPA",
         "Reutilizável, com longa vida útil",

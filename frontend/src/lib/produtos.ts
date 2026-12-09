@@ -31,7 +31,6 @@ type ProdutoDoc = {
   beneficios?: string[];
   idealPara?: string[];
   diferenciais?: string[];
-  especificacoes?: { rotulo: string; valor: string }[];
   categorias?: CategoriaRef[];
   ecologico?: boolean;
   selos?: Record<string, boolean>;
@@ -55,7 +54,6 @@ type ProdutoDoc = {
   faixaPreco?: Produto["faixaPreco"];
   destaques?: Produto["destaques"];
   logistica?: { materiaPrima?: string };
-  impressao?: { metodos?: string };
   // Numero maximo de cores de impressao aceitas pelo produto (contrato fechado com
   // o backend). Ausente em produto antigo = sem o campo (o mapper deixa undefined e
   // o front trata como 0, so "Sem impressao").
@@ -121,7 +119,6 @@ function montarDetalhe(doc: ProdutoDoc): ProdutoDetalhe {
   return {
     linhaCurta: doc.headline ?? doc.subtitulo ?? "",
     abertura: doc.subtitulo ?? doc.descricaoCurta ?? "",
-    especificacoes: doc.especificacoes ?? [],
     beneficios: doc.beneficios ?? [],
     idealPara: doc.idealPara ?? [],
     descricaoCompleta: completa ? completa.split("\n\n") : [],
@@ -183,7 +180,6 @@ function mapear(doc: ProdutoDoc): Produto {
     imagemDimensoes: urlDaImagem(doc.imagemDimensoes),
     videoUrl: doc.videoUrl || undefined,
     quantidadeMinima: typeof doc.quantidadeMinima === "number" ? doc.quantidadeMinima : undefined,
-    metodosImpressao: doc.impressao?.metodos?.trim() || undefined,
     // So entra quando o backend mandou um inteiro >= 0; senao fica undefined (o
     // front assume 0 = "Sem impressao", sem bloquear o orcamento).
     coresImpressaoMax:

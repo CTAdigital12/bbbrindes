@@ -46,7 +46,6 @@ describe("getProdutoBySlug", () => {
           beneficios: ["b1", "b2"],
           idealPara: ["evento"],
           diferenciais: ["fabricacao propria"],
-          especificacoes: [{ rotulo: "Material", valor: "PEAD" }],
           categorias: [{ slug: "squeezes", nome: "Squeezes" }],
           ecologico: false,
           selos: { livreDeBpa: true, usoPermanente: false },
