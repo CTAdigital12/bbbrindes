@@ -42,7 +42,6 @@ type ProdutoJson = {
   beneficios: string[]
   idealPara: string[]
   diferenciais: string[]
-  especificacoes: { rotulo: string; valor: string }[]
   argumentoComercial: string | null
   categorias: string[]
   ecologico: boolean
@@ -137,7 +136,6 @@ const run = async () => {
       beneficios: p.beneficios,
       idealPara: p.idealPara,
       diferenciais: p.diferenciais,
-      especificacoes: p.especificacoes,
       argumentoComercial: p.argumentoComercial ?? undefined,
       categorias: p.categorias.map((s) => catId[s]),
       ecologico: p.ecologico,

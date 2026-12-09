@@ -54,6 +54,17 @@ type ProdutoDoc = {
   faixaPreco?: Produto["faixaPreco"];
   destaques?: Produto["destaques"];
   logistica?: { materiaPrima?: string };
+  // Ficha tecnica (Fase 2): group novo com os 6 campos fixos, todos opcionais.
+  // Nasce vazio no lancamento (o Plinio preenche depois) e e `undefined` enquanto
+  // o backend novo nao estiver deployado. Sempre lido com optional chaining.
+  fichaTecnica?: {
+    pesoUnitario?: string;
+    materiaPrima?: string;
+    qtdPorCaixa?: string;
+    dimensoesCaixa?: string;
+    pesoCaixa?: string;
+    metodoImpressao?: string;
+  };
   // Numero maximo de cores de impressao aceitas pelo produto (contrato fechado com
   // o backend). Ausente em produto antigo = sem o campo (o mapper deixa undefined e
   // o front trata como 0, so "Sem impressao").
@@ -116,6 +127,11 @@ function montarDetalhe(doc: ProdutoDoc): ProdutoDetalhe {
     .filter(([, v]) => v === true)
     .map(([k]) => LABEL_SELO[k] ?? k);
 
+  // Ficha tecnica (Fase 2): os 6 campos fixos, lidos com optional chaining (o
+  // group pode vir undefined e cada campo nasce vazio). Vazio vira undefined,
+  // seguindo o padrao dos demais campos; a PDP renderiza as 6 linhas de todo jeito.
+  const ft = doc.fichaTecnica;
+
   return {
     linhaCurta: doc.headline ?? doc.subtitulo ?? "",
     abertura: doc.subtitulo ?? doc.descricaoCurta ?? "",
@@ -125,6 +141,14 @@ function montarDetalhe(doc: ProdutoDoc): ProdutoDetalhe {
     diferenciais: doc.diferenciais ?? [],
     selos,
     faq: [],
+    fichaTecnica: {
+      pesoUnitario: ft?.pesoUnitario || undefined,
+      materiaPrima: ft?.materiaPrima || undefined,
+      qtdPorCaixa: ft?.qtdPorCaixa || undefined,
+      dimensoesCaixa: ft?.dimensoesCaixa || undefined,
+      pesoCaixa: ft?.pesoCaixa || undefined,
+      metodoImpressao: ft?.metodoImpressao || undefined,
+    },
   };
 }
 

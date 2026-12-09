@@ -396,6 +396,26 @@ export const Produtos: CollectionConfig = {
       },
     },
 
+    // Ficha tecnica (Fase 2, item 1). Group NOVO e SEPARADO (decisao do Fabio,
+    // Opcao A): NAO reusa `logistica`. Nasce vazio; os numeros reais entram depois,
+    // quando o Plinio mandar a planilha. `logistica`, `impressao` e `coresImpressaoMax`
+    // seguem INTACTOS (o site ainda usa logistica.materiaPrima no filtro do catalogo).
+    // A aba "Ficha tecnica" do admin friendly mostra SO estes 6 campos. Todos
+    // opcionais, sem default (nascem vazios).
+    {
+      name: 'fichaTecnica',
+      type: 'group',
+      label: 'Ficha tecnica',
+      fields: [
+        { name: 'pesoUnitario', type: 'text', label: 'Peso unitario' },
+        { name: 'materiaPrima', type: 'text', label: 'Materia-prima' },
+        { name: 'qtdPorCaixa', type: 'text', label: 'Quantidade por caixa' },
+        { name: 'dimensoesCaixa', type: 'text', label: 'Dimensao da caixa' },
+        { name: 'pesoCaixa', type: 'text', label: 'Peso da caixa' },
+        { name: 'metodoImpressao', type: 'text', label: 'Metodo de impressao' },
+      ],
+    },
+
     // Visibilidade por canal (a planilha e mestre de varios canais).
     {
       name: 'canais',

@@ -113,6 +113,23 @@ export type ProdutoDetalhe = {
   faq: { pergunta: string; resposta: string; aConfirmar?: boolean }[];
   // Itens que dependem de confirmacao do cliente antes de publicar.
   pendencias?: string[];
+  // Ficha tecnica padronizada (Fase 2): 6 campos fixos que voltam na PDP como o
+  // bloco "Ficha tecnica" (tabela de 6 linhas, sempre na mesma ordem). Opcional
+  // e com todos os campos opcionais: no lancamento nascem VAZIOS (o Plinio
+  // preenche depois) e o backend novo pode ainda nao estar deployado, entao
+  // fichaTecnica pode vir undefined. A PDP renderiza as 6 linhas mesmo sem valor.
+  fichaTecnica?: FichaTecnica;
+};
+
+// Os 6 campos fixos da ficha tecnica (Fase 2). Espelham o group `fichaTecnica`
+// do Payload; todos opcionais (nascem vazios).
+export type FichaTecnica = {
+  pesoUnitario?: string;
+  materiaPrima?: string;
+  qtdPorCaixa?: string;
+  dimensoesCaixa?: string;
+  pesoCaixa?: string;
+  metodoImpressao?: string;
 };
 
 export type Banner = {

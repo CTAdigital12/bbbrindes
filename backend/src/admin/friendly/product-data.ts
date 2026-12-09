@@ -1,6 +1,6 @@
 import { getProductIssue } from './product-validation'
 import { mediaID, type Product } from './model'
-const editable = ['nome', 'codigoSite', 'codigoCigam', 'subtitulo', 'headline', 'descricaoCurta', 'descricaoCompleta', 'beneficios', 'idealPara', 'diferenciais', 'categorias', 'ecologico', 'quantidadeMinima', 'imagens', 'imagemAmbientada', 'imagemDimensoes', 'cores', 'variacao', 'videoUrl', 'selos', 'seo', 'especificacoes', 'logistica', 'impressao', 'coresImpressaoMax', 'canais', 'argumentoComercial', 'faixaPreco', 'destaques'] as const
+const editable = ['nome', 'codigoSite', 'codigoCigam', 'subtitulo', 'headline', 'descricaoCurta', 'descricaoCompleta', 'beneficios', 'idealPara', 'diferenciais', 'categorias', 'ecologico', 'quantidadeMinima', 'imagens', 'imagemAmbientada', 'imagemDimensoes', 'cores', 'variacao', 'videoUrl', 'selos', 'seo', 'fichaTecnica', 'logistica', 'impressao', 'coresImpressaoMax', 'canais', 'argumentoComercial', 'faixaPreco', 'destaques'] as const
 export function plainText(value: unknown): string {
   if (typeof value === 'string') return value
   const node = value as { text?: string; root?: { children?: unknown[] }; children?: unknown[] } | null
@@ -37,7 +37,6 @@ export function copyProduct(product: Product): Product {
   const copy = { ...product, id: undefined, nome: `${product.nome} (cópia)`, codigoSite: '', slug: undefined, updatedAt: undefined, canais: { ...product.canais, site: false } }
   copy.cores = product.cores?.map(({ id: _id, ...color }) => color)
   if (product.variacao?.coresAcessorio) copy.variacao = { ...product.variacao, coresAcessorio: product.variacao.coresAcessorio.map(({ id: _id, ...color }) => color) }
-  copy.especificacoes = product.especificacoes?.map(({ id: _id, ...item }) => item)
   return copy
 }
 export function validateProduct(product: Product): string | undefined {

@@ -345,6 +345,14 @@ export interface Produto {
    * Maximo de cores de impressao (spot) do produto. O cliente escolhe de 0 ate este valor (0 = sem impressao). Cromia (full color) e um metodo a parte.
    */
   coresImpressaoMax?: number | null;
+  fichaTecnica?: {
+    pesoUnitario?: string | null;
+    materiaPrima?: string | null;
+    qtdPorCaixa?: string | null;
+    dimensoesCaixa?: string | null;
+    pesoCaixa?: string | null;
+    metodoImpressao?: string | null;
+  };
   canais?: {
     site?: boolean | null;
     tabelaRevenda?: boolean | null;
@@ -1142,6 +1150,16 @@ export interface ProdutosSelect<T extends boolean = true> {
         metodos?: T;
       };
   coresImpressaoMax?: T;
+  fichaTecnica?:
+    | T
+    | {
+        pesoUnitario?: T;
+        materiaPrima?: T;
+        qtdPorCaixa?: T;
+        dimensoesCaixa?: T;
+        pesoCaixa?: T;
+        metodoImpressao?: T;
+      };
   canais?:
     | T
     | {
