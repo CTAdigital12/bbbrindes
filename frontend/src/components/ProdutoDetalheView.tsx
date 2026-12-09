@@ -110,7 +110,7 @@ export default function ProdutoDetalheView({ produto }: { produto: Produto }) {
 
   return (
     <>
-      <div className="specs">
+      <div className="specs specs-topo">
         <div>
           <h2 className="h">Principais benefícios</h2>
           <ul className="ben">

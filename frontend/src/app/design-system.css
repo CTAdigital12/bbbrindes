@@ -563,6 +563,13 @@ body.drawer-on .wa-f,body.wa-hide .wa-f{opacity:0;pointer-events:none;transform:
 .assure div{display:flex;gap:10px;align-items:flex-start}
 .assure .ic{color:var(--green);margin-top:2px}
 .specs{display:grid;grid-template-columns:1fr 1fr;gap:44px;margin-top:56px}
+/* .specs-topo: a primeira grade de specs (Principais beneficios | Ficha tecnica)
+   fica logo abaixo do topo (.pd), entao acompanha as MESMAS colunas do topo
+   (1.05fr .95fr, mesmo gap 44px) pra coluna da ficha bater com o card de
+   orcamento acima. So no desktop; no mobile a .specs vira 1 coluna no @760 (a
+   regra abaixo nao existe < 761px, entao nao atropela o mobile). Nao afeta a
+   segunda .specs (Diferenciais | FAQ), que segue 1fr 1fr. */
+@media(min-width:761px){.specs.specs-topo{grid-template-columns:1.05fr .95fr}}
 table.sp{width:100%;border-collapse:collapse;font-size:14px;background:#fff;border-radius:var(--r);overflow:hidden;box-shadow:var(--sh-1)}
 table.sp td{padding:12px 18px;border-bottom:1px solid var(--line)}
 table.sp tr:last-child td{border:0}
