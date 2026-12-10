@@ -106,6 +106,10 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
       }
     };
     for (const c of baseCores) addFoto(c.imagem);
+    // Fotos das cores de ACESSORIO entram como slides, espelhando a base. addFoto
+    // deduplica por src: foto que ja veio da base (ou da galeria) nao duplica slide.
+    // Produto base-only nao tem cor de acessorio: este loop nao adiciona nada.
+    for (const c of acessorioCores) addFoto(c.imagem);
     for (const src of imagens) addFoto(src);
     const amb = imgSrc(produto.imagemAmbientada);
     if (amb && !vistos.has(amb)) {
@@ -126,7 +130,7 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
       });
     }
     return out;
-  }, [baseCores, imagens, produto.imagemAmbientada, produto.imagemDimensoes, embedUrl]);
+  }, [baseCores, acessorioCores, imagens, produto.imagemAmbientada, produto.imagemDimensoes, embedUrl]);
 
   // Mapa src-da-foto -> nome da cor base, para clicar numa cor navegar ate o
   // slide daquela cor (quando a cor tem foto propria em cores[].imagem).
@@ -141,6 +145,19 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     return m;
   }, [baseCores, slides]);
 
+  // Mesmo mapa para as cores de ACESSORIO: nome da cor -> slide da foto dela,
+  // para clicar numa bolinha de acessorio navegar o carrossel igual a base.
+  const slideDaCorAcessorio = useMemo(() => {
+    const m = new Map<string, number>();
+    acessorioCores.forEach((c) => {
+      const cs = imgSrc(c.imagem);
+      if (!cs) return;
+      const idx = slides.findIndex((s) => s.tipo === "foto" && s.src === cs);
+      if (idx >= 0) m.set(c.nome, idx);
+    });
+    return m;
+  }, [acessorioCores, slides]);
+
   // Selecao inicial cai na 1a cor COM foto (a 1a bolinha que o site mostra), nao
   // na 1a cor do cadastro (que pode estar sem foto e, portanto, sem bolinha).
   const [corBaseNome, setCorBaseNome] = useState(baseCoresComFoto[0]?.nome ?? "");
@@ -153,9 +170,14 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   // nao reposiciona o slide depois (nao entra em loop nem atropela clique do usuario).
   // Sem cor base com foto, cai no slide 0 (comportamento de hoje).
   const [slideIdx, setSlideIdx] = useState(() => {
-    const nome = baseCoresComFoto[0]?.nome;
-    const idx = nome ? slideDaCorBase.get(nome) : undefined;
-    return typeof idx === "number" ? idx : 0;
+    const nomeBase = baseCoresComFoto[0]?.nome;
+    const idxBase = nomeBase ? slideDaCorBase.get(nomeBase) : undefined;
+    if (typeof idxBase === "number") return idxBase;
+    // Produto cuja foto esta so na cor de acessorio (ex.: 110G): abre na foto da
+    // 1a cor de acessorio com foto (a bolinha que nasce selecionada no seletor).
+    const nomeAcess = acessorioCoresComFoto[0]?.nome;
+    const idxAcess = nomeAcess ? slideDaCorAcessorio.get(nomeAcess) : undefined;
+    return typeof idxAcess === "number" ? idxAcess : 0;
   });
   // Quantidades como strings para suportar campos opcionais vazios e a formatacao
   // de milhar ao sair do campo. A 1a inicia com o minimo; as outras vazias.
@@ -206,6 +228,9 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
 
   const mainSrc = slides.find((s) => s.tipo === "foto")?.src ?? "";
   const corHex = (baseCores.find((c) => c.nome === corBaseNome) ?? baseCoresComFoto[0])?.hex;
+  const corAcessorioHex = (
+    acessorioCores.find((c) => c.nome === corAcessorioNome) ?? acessorioCoresComFoto[0]
+  )?.hex;
   const waText = `${WA}?text=${encodeURIComponent("Olá! Quero um orçamento de " + produto.nome)}`;
 
   const temDimensoes = slides.some((s) => s.tipo === "dimensoes");
@@ -270,6 +295,13 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     setCorBaseNome(nome);
     // Clicar numa cor com foto propria navega ate o slide daquela cor no carrossel.
     const idx = slideDaCorBase.get(nome);
+    if (typeof idx === "number") setSlideIdx(idx);
+  }
+
+  function escolherCorAcessorio(nome: string) {
+    setCorAcessorioNome(nome);
+    // Igual a base: clicar numa cor de acessorio com foto navega ate o slide dela.
+    const idx = slideDaCorAcessorio.get(nome);
     if (typeof idx === "number") setSlideIdx(idx);
   }
 
@@ -455,14 +487,22 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
             {seloAtual && <span className="gcap">{seloAtual}</span>}
           </div>
 
-          {/* Nome da cor base em destaque, logo abaixo da foto (E2). */}
-          {baseCoresComFoto.length > 0 && (
+          {/* Nome da cor em destaque, logo abaixo da foto (E2). A base manda quando
+              tem foto (base-only e produtos com foto nos dois); quando SO o acessorio
+              tem foto (ex.: 110G), a legenda mostra a cor de acessorio selecionada. */}
+          {baseCoresComFoto.length > 0 ? (
             <div className="corcap" aria-live="polite">
               <span className="dot" style={{ background: corHex }} />
               <span className="k">{rotuloBase}</span>
               <span className="v">{corBaseNome}</span>
             </div>
-          )}
+          ) : temAcessorio && acessorioCoresComFoto.length > 0 ? (
+            <div className="corcap" aria-live="polite">
+              <span className="dot" style={{ background: corAcessorioHex }} />
+              <span className="k">{rotuloAcessorio}</span>
+              <span className="v">{corAcessorioNome}</span>
+            </div>
+          ) : null}
 
           {/* Botoes de midia: navegam ate o slide certo no MESMO carrossel (sem modal). */}
           {temDimensoes && (
@@ -563,7 +603,7 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
                       type="button"
                       className={c.nome === corAcessorioNome ? "on" : ""}
                       style={{ background: c.hex }}
-                      onClick={() => setCorAcessorioNome(c.nome)}
+                      onClick={() => escolherCorAcessorio(c.nome)}
                       aria-label={c.nome}
                       aria-pressed={c.nome === corAcessorioNome}
                     />
