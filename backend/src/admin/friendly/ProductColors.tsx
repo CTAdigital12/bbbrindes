@@ -85,7 +85,10 @@ function ColorList({
             const tom = tomExibicao(color)
             const img = photo(color.imagem)
             return (
-              <div className="cc" key={color.id ?? index}>
+              // translate="no": trava o Google Tradutor do Chrome neste chip (nome travado,
+              // nome editavel e codigo). Alem de evitar a bagunca visual, impede o crash de
+              // reconciliacao do React quando o tradutor muta os text nodes de nome/codigo.
+              <div className="cc" translate="no" key={color.id ?? index}>
                 <span className="bb-cc-sw">
                   {tom ? (
                     <input

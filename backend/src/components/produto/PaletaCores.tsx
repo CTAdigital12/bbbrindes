@@ -204,10 +204,14 @@ export function PaletaCores({
               {doGrupo.map((cor) => {
                 const marcada = estaMarcada(cor, atuais) >= 0
                 return (
+                  // translate="no": trava o Google Tradutor do Chrome neste chip da
+                  // biblioteca (nome + codigo da cor), mesma defesa dos chips de "Cores
+                  // disponiveis" (evita bagunca visual e crash de reconciliacao do React).
                   <button
                     key={cor.codigo}
                     type="button"
                     className={`cpc${marcada ? ' on' : ''}`}
+                    translate="no"
                     onClick={() => alternar(cor)}
                     disabled={disabled}
                     aria-pressed={marcada}

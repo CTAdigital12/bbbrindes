@@ -5,6 +5,7 @@ import { postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { s3Storage } from '@payloadcms/storage-s3'
 import { buildConfig } from 'payload'
+import { pt } from '@payloadcms/translations/languages/pt'
 import sharp from 'sharp'
 
 import { Users } from './collections/Users'
@@ -82,6 +83,16 @@ export default buildConfig({
   serverURL: process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3001',
   cors: [frontendURL],
   csrf: [frontendURL],
+  // i18n travado em portugues: sem este bloco o Payload cai no default `en` e serve o
+  // admin com <html lang="en">, o que faz o Google Tradutor do Chrome oferecer "traduzir
+  // do ingles" por cima de textos que ja estao em PT, bagunçando nome/codigo das cores (e
+  // podendo quebrar a reconciliacao do React ao mutar os text nodes). Fixando apenas `pt`
+  // em supportedLanguages + fallbackLanguage, o admin resolve sempre em portugues e o
+  // <html lang> sai `pt` para qualquer sessao, independente de cookie ou Accept-Language.
+  i18n: {
+    fallbackLanguage: 'pt',
+    supportedLanguages: { pt },
+  },
   // Travas de upload (FB-6): limite de peso por arquivo + mensagem em PT.
   // abortOnLimit ja e true por padrao (rejeita com HTTP 413 em vez de truncar).
   // So subimos imagem por ora (sem PDF), entao o limite global = o de imagem.
