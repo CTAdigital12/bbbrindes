@@ -69,6 +69,20 @@ export default function ProdutoDetalheView({ produto }: { produto: Produto }) {
           "Projetos especiais sob demanda",
         ];
 
+  // Ficha tecnica (Fase 2): tabela FIXA de 6 linhas, sempre na mesma ordem. Os
+  // campos nascem vazios (Plinio preenche depois) e o group pode vir undefined
+  // enquanto o backend novo nao deployou; por isso tudo com optional chaining e
+  // a linha e renderizada mesmo sem valor (celula "—" quando vazia).
+  const ficha = d?.fichaTecnica;
+  const fichaLinhas: { label: string; valor?: string }[] = [
+    { label: "Peso unitário", valor: ficha?.pesoUnitario },
+    { label: "Matéria-prima", valor: ficha?.materiaPrima },
+    { label: "Quantidade por caixa", valor: ficha?.qtdPorCaixa },
+    { label: "Dimensão da caixa", valor: ficha?.dimensoesCaixa },
+    { label: "Peso da caixa", valor: ficha?.pesoCaixa },
+    { label: "Método de impressão", valor: ficha?.metodoImpressao },
+  ];
+
   const faq: Faq[] =
     d?.faq && d.faq.length
       ? d.faq
@@ -96,7 +110,7 @@ export default function ProdutoDetalheView({ produto }: { produto: Produto }) {
 
   return (
     <>
-      <div className="specs">
+      <div className="specs specs-topo">
         <div>
           <h2 className="h">Principais benefícios</h2>
           <ul className="ben">
@@ -107,6 +121,19 @@ export default function ProdutoDetalheView({ produto }: { produto: Produto }) {
               </li>
             ))}
           </ul>
+        </div>
+        <div>
+          <h2 className="h">Ficha técnica</h2>
+          <table className="sp">
+            <tbody>
+              {fichaLinhas.map((l) => (
+                <tr key={l.label}>
+                  <td>{l.label}</td>
+                  <td>{l.valor && l.valor.trim() ? l.valor : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 

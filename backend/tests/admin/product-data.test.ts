@@ -5,7 +5,7 @@ const original: Product = { id: 1, nome: 'Caneca', codigoSite: '123', slug: 'can
   categorias: [{ id: 2, nome: 'Canecas' }], imagens: [{ id: 3, url: 'https://midia.test/3.webp' }],
   canais: { site: true, tabelaRevenda: true }, seo: { titleTag: 'Titulo', metaDescription: 'Preservar' },
   descricaoCompleta: richText('Descricao original'), cores: [{ id: 'row-1', nome: 'Azul', imagem: { id: 4 } }],
-  especificacoes: [{ id: 'spec-1', rotulo: 'Material', valor: 'PP' }], crm: { preco: 10 },
+  crm: { preco: 10 },
 }
 describe('salvamento sem perda de dados', () => {
  it('envia apenas o campo alterado, preservando descricao rica e relacoes', () => {
@@ -31,7 +31,7 @@ describe('salvamento sem perda de dados', () => {
  it('duplicacao exige novo codigo e nao reutiliza IDs de arrays', () => {
    const copy = copyProduct(original)
    expect(copy.codigoSite).toBe(''); expect(copy.id).toBeUndefined(); expect(copy.slug).toBeUndefined()
-   expect(copy.cores?.[0].id).toBeUndefined(); expect(copy.especificacoes?.[0].id).toBeUndefined()
+   expect(copy.cores?.[0].id).toBeUndefined()
    expect(copy.canais?.site).toBe(false)
  })
  it('valida os campos obrigatorios e o limite de categorias', () => {

@@ -64,7 +64,11 @@ function Personalization(props: FieldProps) {
   </>
 }
 function Technical(props: FieldProps) {
-  return <div className="row2">{[['materiaPrima', 'Material'], ['dimensoes', 'Dimensões'], ['pesoUnitario', 'Peso unitário'], ['ncm', 'NCM'], ['modeloCaixaMaster', 'Modelo da caixa master'], ['qtdPorCaixa', 'Quantidade por caixa'], ['dimensoesCaixaMaster', 'Dimensões da caixa master'], ['pesoCaixaMaster', 'Peso da caixa master']].map(([field, label]) => <ProductField {...props} key={field} field={`logistica.${field}`} label={label} type={field === 'qtdPorCaixa' ? 'number' : 'text'} />)}</div>
+  // Fase 2: a aba "Ficha técnica" mostra SÓ os 6 campos do group fichaTecnica
+  // (decisão do Fábio). Saiu daqui a edição de logistica: logistica continua no
+  // schema e editável no admin completo, e o site ainda usa logistica.materiaPrima
+  // no filtro do catálogo (não mexer). Nascem vazios até o Plínio mandar a planilha.
+  return <div className="row2">{([['pesoUnitario', 'Peso unitário'], ['materiaPrima', 'Matéria-prima'], ['qtdPorCaixa', 'Quantidade por caixa'], ['dimensoesCaixa', 'Dimensão da caixa'], ['pesoCaixa', 'Peso da caixa'], ['metodoImpressao', 'Método de impressão']] as const).map(([field, label]) => <ProductField {...props} key={field} field={`fichaTecnica.${field}`} label={label} type="text" />)}</div>
 }
 function SEO(props: FieldProps) {
   const keywords = props.product.seo?.palavrasChave as string[] | undefined

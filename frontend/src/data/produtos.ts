@@ -124,6 +124,17 @@ export const produtos: Produto[] = [
         "Pedido mínimo: 500 vs. 100 unidades.",
         "Prazo real de produção por faixa de volume.",
       ],
+      // Exemplo da ficha técnica (Fase 2): 6 campos fixos. No wireframe só o
+      // produto-modelo preenche; na produção virão vazios do Payload até o
+      // Plínio preencher.
+      fichaTecnica: {
+        pesoUnitario: "40 g",
+        materiaPrima: "Polietileno (PEAD + PEBD)",
+        qtdPorCaixa: "100 unidades",
+        dimensoesCaixa: "37 × 37 × 56,5 cm",
+        pesoCaixa: "3,76 kg",
+        metodoImpressao: "Heat transfer ou serigrafia cilíndrica",
+      },
     },
   },
   {
