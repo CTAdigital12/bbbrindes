@@ -396,6 +396,22 @@ export const Produtos: CollectionConfig = {
       },
     },
 
+    // Cromia (impressao full color), item do mesmo bloco de impressao. Campo top-level
+    // (igual coresImpressaoMax), entao sai sozinho no payload REST (/api/produtos) que o
+    // site consome. Regra de negocio: Cromia e EXCLUSIVA com o numero de cores (escolher
+    // Cromia significa NAO escolher quantidade de cores). So aparece nos produtos que a
+    // tem. Importado por src/scripts/import-cores-impressao.ts a partir das listas do
+    // _meta do JSON (so-cromia e cromia-alem-do-spot).
+    {
+      name: 'temCromia',
+      type: 'checkbox',
+      label: 'Tem Cromia (impressao full color)',
+      admin: {
+        description:
+          'Produto oferece Cromia (full color). Exclusivo com o numero de cores: escolher Cromia significa NAO escolher quantidade de cores.',
+      },
+    },
+
     // Ficha tecnica (Fase 2, item 1). Group NOVO e SEPARADO (decisao do Fabio,
     // Opcao A): NAO reusa `logistica`. Nasce vazio; os numeros reais entram depois,
     // quando o Plinio mandar a planilha. `logistica`, `impressao` e `coresImpressaoMax`

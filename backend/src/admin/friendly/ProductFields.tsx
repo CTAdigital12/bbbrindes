@@ -61,6 +61,7 @@ function Personalization(props: FieldProps) {
     </div>)}
     <ProductField {...props} field="impressao.metodos" label="Observações de impressão (opcional)" help="Texto livre, se precisar detalhar." />
     <ProductField {...props} field="coresImpressaoMax" label="Máximo de cores de impressão" type="number" min={0} help="O cliente escolhe de 0 até este número (0 = sem impressão). Cromia (full color) é um método à parte." />
+    <div className="fld"><label className="bb-check"><input type="checkbox" checked={Boolean(props.product.temCromia)} disabled={props.disabled} onChange={e => props.change('temCromia', e.target.checked)} />Tem Cromia (impressão full color)</label><span className="help">Cromia é um método à parte, exclusivo com o número de cores: escolher Cromia significa não escolher quantidade de cores.</span></div>
   </>
 }
 function Technical(props: FieldProps) {

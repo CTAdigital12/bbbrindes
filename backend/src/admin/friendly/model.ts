@@ -22,7 +22,7 @@ export type Product = {
   imagens?: MediaRef[]; imagemAmbientada?: MediaRef; imagemDimensoes?: MediaRef; cores?: ProductColor[]; variacao?: Variacao; videoUrl?: string;
   selos?: Record<string, boolean | null>; seo?: Record<string, unknown>;
   fichaTecnica?: Record<string, unknown>;
-  logistica?: Record<string, unknown>; impressao?: Record<string, unknown>; coresImpressaoMax?: number | null;
+  logistica?: Record<string, unknown>; impressao?: Record<string, unknown>; coresImpressaoMax?: number | null; temCromia?: boolean | null;
   canais?: { site?: boolean | null; tabelaRevenda?: boolean; tabelaB2B?: boolean };
   crm?: { preco?: number | null; estoque?: number | null };
   argumentoComercial?: string; faixaPreco?: string; destaques?: string[]; updatedAt?: string;

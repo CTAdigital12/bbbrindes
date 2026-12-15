@@ -49,20 +49,20 @@ const run = async () => {
   // Carrega todos os produtos uma vez e indexa por codigoSite normalizado. Deteta
   // colisao de normalizacao (dois produtos que normalizam igual): nesse caso nao
   // adivinha, registra como ambiguo e pula.
-  const porNormalizado = new Map<string, { id: number; codigoSite: string; atual: number | null | undefined }>()
+  const porNormalizado = new Map<string, { id: number; codigoSite: string; atual: number | null | undefined; temCromiaAtual: boolean | null | undefined }>()
   const ambiguos = new Set<string>()
   let page = 1
   let hasNext = true
   while (hasNext) {
     const result = await payload.find({ collection: 'produtos', depth: 0, limit: 500, page })
-    for (const doc of result.docs as Array<{ id: number; codigoSite?: string | null; coresImpressaoMax?: number | null }>) {
+    for (const doc of result.docs as Array<{ id: number; codigoSite?: string | null; coresImpressaoMax?: number | null; temCromia?: boolean | null }>) {
       const chave = normalizar(doc.codigoSite)
       if (!chave) continue
       if (porNormalizado.has(chave)) {
         ambiguos.add(chave)
         continue
       }
-      porNormalizado.set(chave, { id: doc.id, codigoSite: doc.codigoSite ?? '', atual: doc.coresImpressaoMax })
+      porNormalizado.set(chave, { id: doc.id, codigoSite: doc.codigoSite ?? '', atual: doc.coresImpressaoMax, temCromiaAtual: doc.temCromia })
     }
     hasNext = result.hasNextPage
     page++
@@ -111,6 +111,60 @@ const run = async () => {
   )
   if (naoEncontrados.length > 0) {
     payload.logger.warn(`cores-impressao: codigos do JSON sem produto no banco: ${naoEncontrados.join(', ')}`)
+  }
+
+  // --- Passo dedicado: Cromia (impressao full color) ---
+  // Cromia NAO e entrada de produto no JSON: vive nas duas listas do _meta. Por isso o
+  // loop de entradas acima (que pula chaves "_") nunca a enxerga, e lemos as listas direto.
+  // Um produto tem temCromia=true se o codigoSite NORMALIZADO estiver em QUALQUER lista:
+  //  - cromiaOnlyExcluidos: so-cromia. NAO tem entrada, entao coresImpressaoMax fica null
+  //    (intocado) e so o temCromia e marcado.
+  //  - produtosComCromiaAlemDoSpot: tem cores spot (entrada propria) E cromia.
+  // Mesmo padrao idempotente (so grava quando o valor muda) e mesmo tratamento de
+  // ambiguos/colisao do indice. NAO mexe em coresImpressaoMax, e NAO marca false: produto
+  // fora das duas listas mantem o valor atual (default false).
+  const meta = (bruto._meta ?? {}) as { cromiaOnlyExcluidos?: unknown; produtosComCromiaAlemDoSpot?: unknown }
+  const comoLista = (valor: unknown): string[] => (Array.isArray(valor) ? valor.map(String) : [])
+  const codigosCromia = [...comoLista(meta.cromiaOnlyExcluidos), ...comoLista(meta.produtosComCromiaAlemDoSpot)]
+  payload.logger.info(`cores-impressao: ${codigosCromia.length} codigos com Cromia no _meta (so-cromia + alem-do-spot)${dry ? ' (DRY RUN)' : ''}`)
+
+  let cromiaMarcados = 0
+  let cromiaInalterados = 0
+  const cromiaNaoEncontrados: string[] = []
+  const cromiaProcessados = new Set<string>()
+
+  for (const codigo of codigosCromia) {
+    const chave = normalizar(codigo)
+    if (!chave || cromiaProcessados.has(chave)) continue
+    cromiaProcessados.add(chave)
+    if (ambiguos.has(chave)) {
+      cromiaNaoEncontrados.push(`${codigo} (ambiguo)`)
+      continue
+    }
+    const alvo = porNormalizado.get(chave)
+    if (!alvo) {
+      cromiaNaoEncontrados.push(codigo)
+      continue
+    }
+    if (alvo.temCromiaAtual === true) {
+      cromiaInalterados++
+      continue
+    }
+    if (dry) {
+      payload.logger.info(`cores-impressao Cromia (DRY): ${codigo} -> codigoSite "${alvo.codigoSite}" (id ${alvo.id}): temCromia ${String(alvo.temCromiaAtual)} => true`)
+      cromiaMarcados++
+      continue
+    }
+    await payload.update({ collection: 'produtos', id: alvo.id, data: { temCromia: true } })
+    cromiaMarcados++
+    if (cromiaMarcados % 25 === 0) payload.logger.info(`... ${cromiaMarcados} com Cromia marcados`)
+  }
+
+  payload.logger.info(
+    `cores-impressao Cromia ${dry ? '(DRY) ' : ''}concluido: ${cromiaMarcados} ${dry ? 'a marcar' : 'marcados'}, ${cromiaInalterados} ja com Cromia, ${cromiaNaoEncontrados.length} sem produto no banco.`,
+  )
+  if (cromiaNaoEncontrados.length > 0) {
+    payload.logger.warn(`cores-impressao Cromia: codigos do _meta sem produto no banco: ${cromiaNaoEncontrados.join(', ')}`)
   }
 }
 

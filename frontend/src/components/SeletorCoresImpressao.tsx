@@ -2,12 +2,17 @@
 
 // Seletor de CORES DE IMPRESSAO (da logo) de UMA faixa de quantidade (feature
 // "cores de impressao por faixa", task 9910008). Botoes 0..max; o 0 e rotulado
-// "Sem impressao". `valor` = escolha atual (0..max) ou null (ainda nao escolhido).
-// Componente de apresentacao, SEM estado proprio: a persistencia mora em quem usa
-// (na PDP, o ProdutoView guarda a escolha por faixa; na /orcamento, grava direto
-// no carrinho via definirCoresImpressao). Com max <= 0 nao renderiza nada (produto
+// "Sem impressao". `valor` = escolha atual (0..max, ou o sentinela CROMIA) ou null
+// (ainda nao escolhido). Quando `temCromia`, um botao "Cromia" (valor CROMIA) entra
+// DEPOIS do numero maximo; a Cromia e o numero sao exclusivos (dividem o mesmo
+// `valor`, entao marcar um desmarca o outro automaticamente). Componente de
+// apresentacao, SEM estado proprio: a persistencia mora em quem usa (na PDP, o
+// ProdutoView guarda a escolha por faixa; na /orcamento, grava direto no carrinho
+// via definirCoresImpressao). Com max <= 0 E sem Cromia nao renderiza nada (produto
 // sem impressao configuravel); quem usa mostra, se quiser, um texto estatico.
 // Classes no design-system.css (.impr, .impr-lbl, .impr-opts, .impr-opt, .impr-warn).
+
+import { CROMIA } from "@/lib/cart";
 
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 
@@ -19,6 +24,7 @@ export default function SeletorCoresImpressao({
   erro,
   compacto,
   idGrupo,
+  temCromia,
 }: {
   max: number;
   valor: number | null;
@@ -31,9 +37,16 @@ export default function SeletorCoresImpressao({
   compacto?: boolean;
   // Base do id para o aria-labelledby (acessibilidade do grupo de botoes).
   idGrupo?: string;
+  // Produto aceita Cromia: adiciona o botao "Cromia" (valor CROMIA) depois do max.
+  temCromia?: boolean;
 }) {
-  if (!Number.isFinite(max) || max <= 0) return null;
-  const opcoes = Array.from({ length: max + 1 }, (_, i) => i);
+  const maxSeguro = Number.isFinite(max) && max > 0 ? Math.trunc(max) : 0;
+  // So esconde quando NAO ha nenhuma opcao configuravel (sem numero de cores e sem
+  // Cromia). Produto com Cromia renderiza mesmo com max 0 (opcoes: Sem impressao + Cromia).
+  if (maxSeguro <= 0 && !temCromia) return null;
+  const opcoes = Array.from({ length: maxSeguro + 1 }, (_, i) => i);
+  // "Cromia" entra DEPOIS do numero maximo, como ultima opcao.
+  if (temCromia) opcoes.push(CROMIA);
   const rotuloId = idGrupo ? `${idGrupo}-lbl` : undefined;
   return (
     <div className={`impr${compacto ? " impr-sm" : ""}${erro ? " impr-err" : ""}`}>
@@ -52,10 +65,14 @@ export default function SeletorCoresImpressao({
             onClick={() => onEscolher(n)}
             aria-pressed={n === valor}
             aria-label={
-              n === 0 ? "Sem impressão" : `${n} ${n === 1 ? "cor" : "cores"} de impressão`
+              n === CROMIA
+                ? "Cromia"
+                : n === 0
+                  ? "Sem impressão"
+                  : `${n} ${n === 1 ? "cor" : "cores"} de impressão`
             }
           >
-            {n === 0 ? "Sem impressão" : n}
+            {n === CROMIA ? "Cromia" : n === 0 ? "Sem impressão" : n}
           </button>
         ))}
       </div>

@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useCart, somaQtds, coresDoItem, coresImprEfetiva } from "@/lib/cart";
+import { useCart, somaQtds, coresDoItem, coresImprEfetiva, CROMIA } from "@/lib/cart";
 import { imgSrc } from "@/lib/asset";
 import { WA } from "@/data/home-joy";
 import { mascaraTelefone } from "@/lib/mask";
@@ -75,13 +75,13 @@ export default function OrcamentoPage() {
   }
 
   // Toda faixa com quantidade > 0 precisa de uma escolha explicita de cores de
-  // impressao (so para produtos com impressao configuravel, coresImpressaoMax >= 1;
-  // com 0 a unica opcao e "Sem impressao" e nada trava). Marca as faixas sem escolha
-  // e devolve false se houver alguma, bloqueando o envio.
+  // impressao (so para produtos com impressao configuravel: numero de cores OU
+  // Cromia; sem nada disso a unica opcao e "Sem impressao" e nada trava). Marca as
+  // faixas sem escolha e devolve false se houver alguma, bloqueando o envio.
   function validarCores(): boolean {
     const e: Record<string, boolean> = {};
     itens.forEach((it, k) => {
-      if ((it.coresImpressaoMax ?? 0) < 1) return;
+      if ((it.coresImpressaoMax ?? 0) < 1 && !it.temCromia) return;
       it.qtds.forEach((q, slot) => {
         if (q > 0 && coresImprEfetiva(it, slot) === null) e[`${k}-${slot}`] = true;
       });
@@ -126,16 +126,23 @@ export default function OrcamentoPage() {
       // Mantem o slot de cada faixa pra alinhar a escolha de cores de impressao.
       const faixas = it.qtds.map((q, slot) => ({ q, slot })).filter(({ q }) => q > 0);
       const lista = faixas.length > 0 ? faixas : [{ q: 0, slot: 0 }];
-      return lista.map(({ q, slot }) => ({
-        produtoSlug: it.produtoSlug,
-        nome: it.nome,
-        cor,
-        quantidade: q,
-        // Numero de cores de impressao da faixa (0 = sem impressao). O envio so passa
-        // quando toda faixa tem escolha (validarCores); o `?? 0` e so rede de seguranca.
-        coresImpressao: coresImprEfetiva(it, slot) ?? 0,
-        codigoSite: it.codigoSite,
-      }));
+      return lista.map(({ q, slot }) => {
+        const efetiva = coresImprEfetiva(it, slot);
+        const ehCromia = efetiva === CROMIA;
+        return {
+          produtoSlug: it.produtoSlug,
+          nome: it.nome,
+          cor,
+          quantidade: q,
+          // Numero de cores de impressao da faixa (0 = sem impressao). Quando a faixa
+          // e Cromia nao ha numero de cores: coresImpressao vai null e cromia vai true.
+          // O envio so passa quando toda faixa tem escolha (validarCores); o `?? 0` e
+          // so rede de seguranca pras demais.
+          coresImpressao: ehCromia ? null : efetiva ?? 0,
+          cromia: ehCromia,
+          codigoSite: it.codigoSite,
+        };
+      });
     });
     // "utm" vem dos UTMs persistidos (ou {} se nao houver); o backend trata a
     // ausencia, entao mandar vazio e ok.
@@ -265,10 +272,10 @@ export default function OrcamentoPage() {
                       </div>
                     )}
                     {/* Cores de impressao por faixa: so quando o produto aceita
-                        impressao (coresImpressaoMax >= 1). Mostra a escolha de cada
+                        impressao (numero de cores OU Cromia). Mostra a escolha de cada
                         faixa e permite ajustar; faixa sem escolha fica marcada e trava
                         o envio (validarCores). */}
-                    {(it.coresImpressaoMax ?? 0) >= 1 && (
+                    {((it.coresImpressaoMax ?? 0) >= 1 || it.temCromia) && (
                       <div className="imprlist">
                         {it.qtds.map((q, slot) =>
                           q > 0 ? (
@@ -281,6 +288,7 @@ export default function OrcamentoPage() {
                               erro={!!errosCores[`${k}-${slot}`]}
                               compacto
                               idGrupo={`impr-${k}-${slot}`}
+                              temCromia={it.temCromia}
                             />
                           ) : null,
                         )}

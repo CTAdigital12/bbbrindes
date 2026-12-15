@@ -950,4 +950,11 @@ h2.h{font-size:24px;letter-spacing:-.02em;font-weight:600;margin:0 0 16px}
 @media(max-width:760px){
  .oi .qtys{grid-template-columns:repeat(3,minmax(0,64px));gap:6px}
  .oi .qtys input{height:40px}
+ /* Cores de impressao no mobile: em vez de flex-wrap irregular (pior ainda com o
+    pill largo "Cromia"), uma grade de largura igual com 2 opcoes por linha. Os
+    rotulos de texto ("Sem impressao", "Cromia") ocupam a celula inteira sem
+    estourar a linha. Desktop fica inalterado (regra so dentro do media query). */
+ .impr-opts{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+ .impr-opt{width:100%;min-width:0;padding:0 10px}
+ .impr-sm .impr-opts{gap:6px}
 }

@@ -345,6 +345,10 @@ export interface Produto {
    * Maximo de cores de impressao (spot) do produto. O cliente escolhe de 0 ate este valor (0 = sem impressao). Cromia (full color) e um metodo a parte.
    */
   coresImpressaoMax?: number | null;
+  /**
+   * Produto oferece Cromia (full color). Exclusivo com o numero de cores: escolher Cromia significa NAO escolher quantidade de cores.
+   */
+  temCromia?: boolean | null;
   fichaTecnica?: {
     pesoUnitario?: string | null;
     materiaPrima?: string | null;
@@ -1150,6 +1154,7 @@ export interface ProdutosSelect<T extends boolean = true> {
         metodos?: T;
       };
   coresImpressaoMax?: T;
+  temCromia?: T;
   fichaTecnica?:
     | T
     | {

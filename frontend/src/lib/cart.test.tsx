@@ -9,6 +9,7 @@ import {
   rotuloCoresImpr,
   somaQtds,
   normalizarItem,
+  CROMIA,
   type ItemOrcamento,
 } from "./cart";
 
@@ -225,5 +226,99 @@ describe("cores de impressao por faixa", () => {
     expect(rotuloCoresImpr(1)).toBe("1 cor");
     expect(rotuloCoresImpr(3)).toBe("3 cores");
     expect(rotuloCoresImpr(null)).toBe("");
+  });
+});
+
+describe("Cromia (sentinela CROMIA, OR exclusivo com o numero de cores)", () => {
+  it("normalizarItem preserva o sentinela CROMIA quando o produto tem temCromia", () => {
+    const n = normalizarItem({
+      produtoSlug: "cantil-110",
+      nome: "Cantil 110",
+      qtds: [500, 1000],
+      // slot 0 = Cromia (preservada); slot 1 = 9, acima do max 6 -> null.
+      coresImpressao: [CROMIA, 9],
+      coresImpressaoMax: 6,
+      temCromia: true,
+    });
+    expect(n.temCromia).toBe(true);
+    expect(n.coresImpressao).toEqual([CROMIA, null]);
+  });
+
+  it("normalizarItem descarta um CROMIA perdido em produto SEM temCromia", () => {
+    const n = normalizarItem({
+      produtoSlug: "p",
+      nome: "P",
+      qtds: [500],
+      coresImpressao: [CROMIA],
+      coresImpressaoMax: 6,
+    });
+    expect(n.temCromia).toBe(false);
+    // Sem temCromia o sentinela nao e valido: vira null (faixa sem escolha).
+    expect(n.coresImpressao).toEqual([null]);
+  });
+
+  it("normalizarItem ainda descarta valores fora de faixa num produto com Cromia", () => {
+    const n = normalizarItem({
+      produtoSlug: "cantil-110",
+      nome: "Cantil 110",
+      qtds: [500, 1000],
+      coresImpressao: [7, 3],
+      coresImpressaoMax: 6,
+      temCromia: true,
+    });
+    // 7 > max 6 -> null; 3 valido; Cromia nao interfere nos numeros.
+    expect(n.coresImpressao).toEqual([null, 3]);
+  });
+
+  it("rotuloCoresImpr devolve Cromia para o sentinela", () => {
+    expect(rotuloCoresImpr(CROMIA)).toBe("Cromia");
+  });
+
+  it("coresImprEfetiva devolve CROMIA so em item com temCromia", () => {
+    const comCromia = item({ coresImpressaoMax: 6, temCromia: true, coresImpressao: [CROMIA] });
+    expect(coresImprEfetiva(comCromia, 0)).toBe(CROMIA);
+    // Produto so com Cromia (max 0): a Cromia continua valida.
+    const soCromia = item({ coresImpressaoMax: 0, temCromia: true, coresImpressao: [CROMIA] });
+    expect(coresImprEfetiva(soCromia, 0)).toBe(CROMIA);
+    // Sem temCromia, max 0: cai no comportamento antigo (sempre 0 = "sem impressao").
+    const semCromia = item({ coresImpressaoMax: 0, coresImpressao: [null] });
+    expect(coresImprEfetiva(semCromia, 0)).toBe(0);
+  });
+
+  it("definirCoresImpressao grava CROMIA em item com temCromia; numero desmarca a Cromia", () => {
+    const { result } = montar();
+    act(() =>
+      result.current.adicionar(item({ qtds: [500], coresImpressaoMax: 6, temCromia: true })),
+    );
+    act(() => result.current.definirCoresImpressao(0, 0, CROMIA));
+    expect(result.current.itens[0].coresImpressao?.[0]).toBe(CROMIA);
+    // Escolher um numero ocupa a MESMA posicao: a Cromia sai (OR exclusivo).
+    act(() => result.current.definirCoresImpressao(0, 0, 2));
+    expect(result.current.itens[0].coresImpressao?.[0]).toBe(2);
+    // E voltar pra Cromia desmarca o numero.
+    act(() => result.current.definirCoresImpressao(0, 0, CROMIA));
+    expect(result.current.itens[0].coresImpressao?.[0]).toBe(CROMIA);
+  });
+
+  it("definirCoresImpressao NAO grava CROMIA em item sem temCromia", () => {
+    const { result } = montar();
+    act(() => result.current.adicionar(item({ qtds: [500], coresImpressaoMax: 6 })));
+    act(() => result.current.definirCoresImpressao(0, 0, CROMIA));
+    // Sem temCromia o sentinela (-1) e preso em 0 pelo clamp, nunca fica CROMIA.
+    expect(result.current.itens[0].coresImpressao?.[0]).toBe(0);
+  });
+
+  it("persiste e recarrega o sentinela CROMIA do localStorage (clamp no reload)", () => {
+    const primeira = montar();
+    act(() =>
+      primeira.result.current.adicionar(
+        item({ qtds: [500], coresImpressaoMax: 6, temCromia: true, coresImpressao: [CROMIA] }),
+      ),
+    );
+    primeira.unmount();
+    // Nova montagem le do localStorage e normaliza: a Cromia sobrevive.
+    const segunda = montar();
+    expect(segunda.result.current.itens[0].temCromia).toBe(true);
+    expect(segunda.result.current.itens[0].coresImpressao?.[0]).toBe(CROMIA);
   });
 });
