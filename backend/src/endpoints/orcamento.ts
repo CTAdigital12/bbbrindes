@@ -204,12 +204,26 @@ export const orcamentoEndpoint: Endpoint = {
     const itens: ItemLead[] = itensBrutos
       .filter((i) => ehTexto(i?.nome) && Number.isFinite(Number(i?.quantidade)))
       .slice(0, 100)
-      .map((i) => ({
-        produtoSlug: ehTexto(i.produtoSlug) ? String(i.produtoSlug) : '',
-        nome: String(i.nome),
-        cor: ehTexto(i.cor) ? String(i.cor) : undefined,
-        quantidade: Math.max(0, Math.trunc(Number(i.quantidade))),
-      }))
+      .map((i) => {
+        // Escolha de impressao da faixa (Cromia). Cromia nao tem contagem de cores:
+        // coresImpressao vai null. Senao, inteiro >= 0 (0 = sem impressao). O front
+        // ja manda assim, mas o backend nao confia no cliente e saneia.
+        const cromia = i.cromia === true
+        const coresBruto = Number(i.coresImpressao)
+        const coresImpressao = cromia
+          ? null
+          : Number.isFinite(coresBruto)
+            ? Math.max(0, Math.trunc(coresBruto))
+            : null
+        return {
+          produtoSlug: ehTexto(i.produtoSlug) ? String(i.produtoSlug) : '',
+          nome: String(i.nome),
+          cor: ehTexto(i.cor) ? String(i.cor) : undefined,
+          quantidade: Math.max(0, Math.trunc(Number(i.quantidade))),
+          coresImpressao,
+          cromia,
+        }
+      })
 
     if (itens.length === 0) {
       return json({ ok: false, erro: 'Dados invalidos.', campos: ['itens'] }, 400)
