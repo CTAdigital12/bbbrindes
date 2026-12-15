@@ -31,6 +31,24 @@ export type BlocoCor = {
   cores: VariacaoCor[];
 };
 
+// Combinacao cor BASE (garrafa) x cor ACESSORIO (tampa) com foto propria (produto
+// composto, decisao Fabio 15/12). Regra de produto: a tampa ESPELHA a garrafa por
+// padrao (tampa = garrafa, implicito). Uma cor de tampa DIFERENTE da garrafa so e
+// liberada quando o admin cadastra uma combinacao (garrafa X + tampa Y) COM imagem.
+// O backend expoe SO as excecoes (Y != X) em variacao.combinacoes; o espelho (X,X)
+// nao vem na lista (e implicito). corBase = nome da cor da garrafa; corAcessorio =
+// nome da cor da tampa; hex = cor da tampa pro swatch; imagem = foto da combinacao
+// (sem ela a excecao nao aparece no site). codigoBase/codigoAcessorio = codigos da
+// paleta BB (pro refCrm), opcionais.
+export type Combinacao = {
+  corBase: string;
+  corAcessorio: string;
+  hex?: string;
+  codigoBase?: string;
+  codigoAcessorio?: string;
+  imagem?: string;
+};
+
 export type Produto = {
   slug: string;
   nome: string;
@@ -53,7 +71,9 @@ export type Produto = {
   // opcional: o seletor de 1 cor atual segue lendo `cores`; os 2 seletores da PDP
   // (rodada pos-Joy) leem daqui. Produto antigo sem `variacao` no backend nasce base-only
   // (acessorio.naoPreencher = true). Os rotulos/flags vem de variacao.* do Payload.
-  variacao?: { base: BlocoCor; acessorio: BlocoCor };
+  // `combinacoes` = excecoes de cor da tampa (ver Combinacao); opcional e aditivo
+  // (produto sem excecoes vem undefined/[] e a tampa so espelha a garrafa).
+  variacao?: { base: BlocoCor; acessorio: BlocoCor; combinacoes?: Combinacao[] };
   personalizavel: boolean;
   faixaPreco: "ate-3-99" | "4-a-15" | "acima-de-15";
   destaques: ("destaque" | "mais-vendido" | "lancamento")[];

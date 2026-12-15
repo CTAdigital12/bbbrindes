@@ -28,7 +28,16 @@ function relationshipBody(body: Record<string, unknown>, product: Product) {
   if ('cores' in body) body.cores = (product.cores ?? []).map(color => ({ ...color, imagem: mediaID(color.imagem) ?? null }))
   if ('variacao' in body) {
     const v = product.variacao ?? {}
-    body.variacao = { ...v, coresAcessorio: (v.coresAcessorio ?? []).map(color => ({ ...color, imagem: mediaID(color.imagem) ?? null })) }
+    body.variacao = {
+      ...v,
+      coresAcessorio: (v.coresAcessorio ?? []).map(color => ({ ...color, imagem: mediaID(color.imagem) ?? null })),
+      // Combinacoes base x tampa: grava SO os campos reais (corBase, corAcessorio, imagem->id),
+      // descartando os derivados (codigoBase/codigoAcessorio/hex, que o backend recalcula na
+      // leitura). Linha sem as duas cores e incompleta: nao vai para o save.
+      combinacoes: (v.combinacoes ?? [])
+        .filter(c => (c.corBase ?? '').trim() && (c.corAcessorio ?? '').trim())
+        .map(c => ({ id: c.id, corBase: c.corBase, corAcessorio: c.corAcessorio, imagem: mediaID(c.imagem) ?? null })),
+    }
   }
   return body
 }
@@ -36,7 +45,11 @@ function relationshipBody(body: Record<string, unknown>, product: Product) {
 export function copyProduct(product: Product): Product {
   const copy = { ...product, id: undefined, nome: `${product.nome} (cópia)`, codigoSite: '', slug: undefined, updatedAt: undefined, canais: { ...product.canais, site: false } }
   copy.cores = product.cores?.map(({ id: _id, ...color }) => color)
-  if (product.variacao?.coresAcessorio) copy.variacao = { ...product.variacao, coresAcessorio: product.variacao.coresAcessorio.map(({ id: _id, ...color }) => color) }
+  if (product.variacao) copy.variacao = {
+    ...product.variacao,
+    coresAcessorio: product.variacao.coresAcessorio?.map(({ id: _id, ...color }) => color),
+    combinacoes: product.variacao.combinacoes?.map(({ id: _id, ...rest }) => rest),
+  }
   return copy
 }
 export function validateProduct(product: Product): string | undefined {

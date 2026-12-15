@@ -3,7 +3,7 @@
 // dado real (ex.: Squeeze 300ml) sem mudar a UI. Produto removido ou nao
 // publicado nao volta ao mock; o fallback existente fica restrito a falha de API.
 
-import type { Produto, ProdutoDetalhe, VariacaoCor } from "@/lib/types";
+import type { Combinacao, Produto, ProdutoDetalhe, VariacaoCor } from "@/lib/types";
 import {
   produtoPorSlug,
   produtos as produtosMock,
@@ -17,6 +17,18 @@ type MediaRef = { url?: string } | number;
 // Shape de uma cor vinda do Payload (igual nos dois blocos: base `cores` e
 // `variacao.coresAcessorio`). `codigo` = codigo da paleta BB (2 digitos), opcional.
 type CorDoc = { nome: string; codigo?: string; hex?: string; imagem?: MediaRef };
+
+// Combinacao cor BASE x cor ACESSORIO vinda do Payload (variacao.combinacoes). O
+// backend manda SO as excecoes (tampa Y != garrafa X) e `imagem` ja como URL
+// string; aceitamos tambem MediaRef (objeto) por robustez, resolvido por urlDaImagem.
+type CombinacaoDoc = {
+  corBase?: string;
+  corAcessorio?: string;
+  hex?: string;
+  codigoBase?: string;
+  codigoAcessorio?: string;
+  imagem?: string | MediaRef;
+};
 
 type ProdutoDoc = {
   canais?: { site?: boolean | null };
@@ -45,6 +57,9 @@ type ProdutoDoc = {
     baseNaoPreencher?: boolean;
     acessorioNaoPreencher?: boolean;
     coresAcessorio?: CorDoc[];
+    // Excecoes de combinacao garrafa x tampa (so Y != X, cada uma com imagem).
+    // Ausente em produto sem excecoes = tampa so espelha a garrafa.
+    combinacoes?: CombinacaoDoc[];
   };
   imagens?: MediaRef[];
   imagemAmbientada?: MediaRef;
@@ -166,9 +181,29 @@ function mapearCor(c: CorDoc): VariacaoCor {
   };
 }
 
+// Mapeia uma combinacao do Payload pro tipo do front. `imagem` ja chega como URL
+// string (repassada direto); se vier como MediaRef (objeto), resolve por urlDaImagem.
+// So entra no catalogo quem tem os dois nomes; a imagem pode faltar (o front filtra
+// as sem foto, que nao viram swatch de tampa).
+function mapearCombinacao(c: CombinacaoDoc): Combinacao {
+  const imagem = typeof c.imagem === "string" ? c.imagem || undefined : urlDaImagem(c.imagem);
+  return {
+    corBase: c.corBase ?? "",
+    corAcessorio: c.corAcessorio ?? "",
+    hex: c.hex || undefined,
+    codigoBase: c.codigoBase || undefined,
+    codigoAcessorio: c.codigoAcessorio || undefined,
+    imagem,
+  };
+}
+
 function mapear(doc: ProdutoDoc): Produto {
   const cores: VariacaoCor[] = (doc.cores ?? []).map(mapearCor);
   const coresAcessorio: VariacaoCor[] = (doc.variacao?.coresAcessorio ?? []).map(mapearCor);
+  // So as excecoes com os dois nomes preenchidos; o resto o front ignora.
+  const combinacoes: Combinacao[] = (doc.variacao?.combinacoes ?? [])
+    .map(mapearCombinacao)
+    .filter((c) => c.corBase.length > 0 && c.corAcessorio.length > 0);
 
   // Dois blocos (base x acessorio). Defaults seguros p/ produto antigo sem `variacao`:
   // base-only (base.naoPreencher = false; acessorio.naoPreencher = true). ADITIVO: `cores`
@@ -184,6 +219,7 @@ function mapear(doc: ProdutoDoc): Produto {
       naoPreencher: doc.variacao?.acessorioNaoPreencher ?? true,
       cores: coresAcessorio,
     },
+    combinacoes,
   };
 
   return {

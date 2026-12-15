@@ -1,12 +1,12 @@
 'use client'
 /* eslint-disable @next/next/no-img-element */
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { MediaPicker } from './MediaPicker'
 import { Icon } from './icons'
-import { photo, type Media, type ProductColor, type Variacao } from './model'
+import { photo, type Combinacao, type Media, type ProductColor, type Variacao } from './model'
 import type { FieldProps } from './ProductFields'
 import { PaletaCores, type CorMarcada } from '../../components/produto/PaletaCores'
-import { codigoDaCor, corPorCodigo } from '../../components/produto/cores-bb'
+import { CORES_BB, GRUPOS_CORES, codigoDaCor, corPorCodigo, corPorNome, type CorBB } from '../../components/produto/cores-bb'
 
 // Hex valido = #rrggbb. Vazio/nulo e legitimo: o site resolve o tom pelo nome da
 // cor (HEX_PADRAO em frontend/src/lib/produtos.ts), entao nao forcamos tonalidade.
@@ -211,6 +211,214 @@ function ColorList({
   )
 }
 
+// Paleta mestra da BB para os dropdowns de combinacao: le a collection editavel cores-bb
+// (GET /api/cores-bb), com fallback para a constante CORES_BB (mesma fonte da PaletaCores,
+// para o primeiro render e falha de rede nunca ficarem vazios). So leitura.
+function usePaletaBB(): CorBB[] {
+  const [cores, setCores] = useState<CorBB[]>(CORES_BB)
+  useEffect(() => {
+    let ativo = true
+    ;(async () => {
+      try {
+        const resp = await fetch('/api/cores-bb?limit=0&depth=0', { credentials: 'include' })
+        if (!resp.ok) return
+        const data = (await resp.json()) as { docs?: Array<Record<string, unknown>> }
+        const docs = Array.isArray(data?.docs) ? data.docs : []
+        if (docs.length === 0) return // vazio: mantem o fallback CORES_BB
+        const lista = docs.map((d) => ({
+          codigo: String(d?.codigo ?? ''),
+          nome: String(d?.nome ?? ''),
+          grupo: String(d?.grupo ?? ''),
+          hex: d?.hex ? String(d.hex) : '',
+        }))
+        if (ativo) setCores(lista)
+      } catch {
+        // falha de rede: mantem o fallback CORES_BB ja no estado.
+      }
+    })()
+    return () => {
+      ativo = false
+    }
+  }, [])
+  return cores
+}
+
+// Combinacoes base x tampa (produto composto). A tampa acompanha a cor da garrafa por
+// padrao (nao precisa cadastro); aqui o usuario cadastra SO as excecoes: garrafa de uma
+// cor com a tampa de OUTRA cor da paleta BB, com a foto daquela combinacao. Grava em
+// variacao.combinacoes (so corBase/corAcessorio/imagem; os codigos/hex o backend deriva).
+function CombinacoesTampa({
+  baseRotulo,
+  acessorioRotulo,
+  baseColors,
+  combinacoes,
+  onChange,
+  candidates,
+  disabled,
+}: {
+  baseRotulo?: string | null
+  acessorioRotulo?: string | null
+  baseColors: ProductColor[]
+  combinacoes: Combinacao[]
+  onChange: (next: Combinacao[]) => void
+  candidates: Media[]
+  disabled?: boolean
+}) {
+  const paleta = usePaletaBB()
+  const [selected, setSelected] = useState<number>()
+  const labelGarrafa = (baseRotulo ?? '').trim() || 'Garrafa'
+  const labelTampa = (acessorioRotulo ?? '').trim() || 'Tampa'
+  const garrafaLc = labelGarrafa.toLowerCase()
+  const tampaLc = labelTampa.toLowerCase()
+
+  function update(index: number, patch: Partial<Combinacao>) {
+    onChange(combinacoes.map((c, i) => (i === index ? { ...c, ...patch } : c)))
+  }
+  function add() {
+    onChange([...combinacoes, { corBase: baseColors[0]?.nome ?? '', corAcessorio: '', imagem: null }])
+  }
+
+  const gruposPaleta = GRUPOS_CORES.filter((g) => paleta.some((c) => c.grupo === g))
+
+  return (
+    <section className="cblk bb-combos">
+      <header>
+        <div>
+          <b>Combinações de {tampaLc}</b>
+          <span>
+            Por padrão a {tampaLc} sai na mesma cor da {garrafaLc} (não precisa cadastrar). Cadastre aqui só as
+            exceções: uma {garrafaLc} de uma cor com a {tampaLc} de outra cor, com a foto dessa combinação.
+          </span>
+        </div>
+      </header>
+      {baseColors.length === 0 ? (
+        <p className="cnp">Cadastre primeiro as cores da {garrafaLc} no bloco acima.</p>
+      ) : (
+        <>
+          <div className="clist">
+            {combinacoes.length === 0 ? (
+              <p className="help" style={{ margin: 0 }}>
+                Nenhuma exceção. A {tampaLc} acompanha a cor da {garrafaLc} em todas as cores.
+              </p>
+            ) : (
+              combinacoes.map((c, index) => {
+                const img = photo(c.imagem)
+                const codBase = codigoDaCor({ nome: c.corBase })
+                const codTampa = corPorNome(c.corAcessorio)?.codigo ?? codigoDaCor({ nome: c.corAcessorio })
+                return (
+                  // translate="no": mesma defesa dos chips de cor (trava o Google Tradutor
+                  // sobre nome/codigo das cores e evita o crash de reconciliacao do React).
+                  <div className="cc bb-combo" translate="no" key={c.id ?? index}>
+                    <select
+                      className="sel"
+                      aria-label={`Cor da ${garrafaLc}`}
+                      value={c.corBase ?? ''}
+                      disabled={disabled}
+                      onChange={(e) => update(index, { corBase: e.target.value })}
+                    >
+                      {baseColors.map((b, j) => (
+                        <option key={b.id ?? j} value={b.nome}>
+                          {b.nome}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="bb-combo-x" aria-hidden>
+                      →
+                    </span>
+                    <select
+                      className="sel"
+                      aria-label={`Cor da ${tampaLc}`}
+                      value={c.corAcessorio ?? ''}
+                      disabled={disabled}
+                      onChange={(e) => update(index, { corAcessorio: e.target.value })}
+                    >
+                      <option value="">Escolha a cor da {tampaLc}…</option>
+                      {gruposPaleta.map((g) => (
+                        <optgroup key={g} label={g}>
+                          {paleta
+                            .filter((cor) => cor.grupo === g)
+                            .map((cor) => (
+                              <option key={cor.codigo} value={cor.nome}>
+                                {cor.nome} ({cor.codigo})
+                              </option>
+                            ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                    <code title="Código da garrafa × código da tampa">
+                      {codBase ?? '––'} × {codTampa ?? '––'}
+                    </code>
+                    <span className="bb-cft-wrap">
+                      {img?.url ? (
+                        <>
+                          <button
+                            type="button"
+                            className="cft"
+                            title="Trocar foto da combinação"
+                            aria-label="Trocar foto da combinação"
+                            disabled={disabled}
+                            onClick={() => setSelected(index)}
+                          >
+                            <img src={img.url} alt="" />
+                          </button>
+                          <button
+                            type="button"
+                            className="bb-cft-rm"
+                            title="Remover foto da combinação"
+                            aria-label="Remover foto da combinação"
+                            disabled={disabled}
+                            onClick={() => update(index, { imagem: null })}
+                          >
+                            ×
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="cft emp"
+                          title="Foto desta combinação"
+                          aria-label="Adicionar foto desta combinação"
+                          disabled={disabled}
+                          onClick={() => setSelected(index)}
+                        >
+                          +
+                        </button>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      className="x"
+                      aria-label="Remover combinação"
+                      disabled={disabled}
+                      onClick={() => onChange(combinacoes.filter((_, i) => i !== index))}
+                    >
+                      ×
+                    </button>
+                  </div>
+                )
+              })
+            )}
+          </div>
+          <p className="help" style={{ margin: '-2px 0 0' }}>
+            A exceção só vale com a <b>foto</b> da combinação: sem foto, o site trata como indisponível.
+          </p>
+          <button type="button" className="btn sm" disabled={disabled} onClick={add}>
+            <Icon name="plus" />
+            Adicionar combinação
+          </button>
+          {selected !== undefined ? (
+            <MediaPicker
+              candidates={candidates}
+              onClose={() => setSelected(undefined)}
+              onSelect={(images) => update(selected, { imagem: images[0] })}
+            />
+          ) : null}
+        </>
+      )}
+    </section>
+  )
+}
+
 // A flag naoPreencher controla a visibilidade dos campos e o sufixo 00 do CRM.
 function ColorBlock({
   titulo,
@@ -377,6 +585,17 @@ export function ProductColors({ product, change, disabled, errorField }: FieldPr
         idPrefix="bb-coracess-nome"
         candidates={galeria}
       />
+      {!acessorioNaoPreencher ? (
+        <CombinacoesTampa
+          baseRotulo={variacao.baseRotulo}
+          acessorioRotulo={variacao.acessorioRotulo}
+          baseColors={baseCores}
+          combinacoes={variacao.combinacoes ?? []}
+          onChange={(next) => change('variacao.combinacoes', next)}
+          candidates={galeria}
+          disabled={disabled}
+        />
+      ) : null}
       <div className="cfim">
         <div className="cprev">
           <span className="lbl">Como aparece no site</span>
