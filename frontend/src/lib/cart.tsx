@@ -38,6 +38,12 @@ export type ItemOrcamento = {
   // a escolha na /orcamento. Opcional e ADITIVO: ausente (item antigo ou backend sem
   // o campo) = 0, ou seja, so "Sem impressao", sem travar o envio.
   coresImpressaoMax?: number;
+  // Produto aceita impressao em Cromia (policromia). Quando true, o seletor por
+  // faixa mostra a opcao "Cromia" (sentinela CROMIA) depois do numero maximo de
+  // cores, e a escolha de uma faixa pode ser um numero 0..max OU CROMIA (OR
+  // mutuamente exclusivo: a Cromia e o numero dividem a mesma posicao). Aditivo e
+  // opcional: item antigo ou produto sem o campo vem undefined (tratado como sem Cromia).
+  temCromia?: boolean;
 };
 
 // Shape legado do item (antes da reuniao Joy): cor unica como string + 1 quantidade.
@@ -59,7 +65,8 @@ type CartContextValue = {
   // a regra de minimo e exibida na UI, nao travada aqui.
   alterarQuantidade: (index: number, slot: number, quantidade: number) => void;
   // Define a escolha de cores de impressao de UMA faixa (slot 0..2) de um item.
-  // `valor` = inteiro 0..max (preso ao max do item) ou null (limpa a escolha).
+  // `valor` = inteiro 0..max (preso ao max do item), o sentinela CROMIA (so aceito
+  // em item com temCromia) ou null (limpa a escolha).
   definirCoresImpressao: (index: number, slot: number, valor: number | null) => void;
   remover: (index: number) => void;
   limpar: () => void;
@@ -68,6 +75,13 @@ type CartContextValue = {
 const CartContext = createContext<CartContextValue | null>(null);
 
 const STORAGE_KEY = "bbbrindes:orcamento";
+
+// Valor-sentinela da escolha "Cromia" (impressao em policromia) de uma faixa.
+// Ocupa a MESMA posicao da escolha numerica de cores (coresImpr[slot], 0..max),
+// entao escolher Cromia desmarca qualquer numero e escolher um numero desmarca a
+// Cromia (OR mutuamente exclusivo). So e valido em produto/item com temCromia;
+// fora disso e descartado (vira null ou 0, nunca fica como Cromia).
+export const CROMIA = -1;
 
 // Soma as quantidades validas (> 0) de um item.
 export const somaQtds = (qtds: number[]): number =>
@@ -87,20 +101,25 @@ export function coresDoItem(it: ItemOrcamento): string {
 // gaveta, no orcamento e na confirmacao. 0 = "Sem impressao"; 1 = "1 cor"; N >= 2 =
 // "N cores". null (ainda nao escolhido) devolve string vazia.
 export function rotuloCoresImpr(n: number | null | undefined): string {
+  if (n === CROMIA) return "Cromia";
   if (n === 0) return "Sem impressão";
   if (typeof n === "number" && n >= 1) return `${n} ${n === 1 ? "cor" : "cores"}`;
   return "";
 }
 
-// Escolha EFETIVA de cores de impressao de uma faixa (slot). Com max 0 (produto
-// sem o campo ou item legado) a unica opcao e "Sem impressao" (0), entao a faixa e
-// sempre considerada escolhida (devolve 0). Com max >= 1, devolve a escolha salva
-// ou null (ainda sem escolha). E a fonte unica da verdade para EXIBIR, VALIDAR e
-// ENVIAR a escolha; mantem o front consistente mesmo em item legado/corrompido.
+// Escolha EFETIVA de cores de impressao de uma faixa (slot). Com max 0 e SEM Cromia
+// (produto sem o campo ou item legado) a unica opcao e "Sem impressao" (0), entao a
+// faixa e sempre considerada escolhida (devolve 0). Com max >= 1 OU temCromia,
+// devolve a escolha salva (numero 0..max ou o sentinela CROMIA) ou null (ainda sem
+// escolha). E a fonte unica da verdade para EXIBIR, VALIDAR e ENVIAR a escolha;
+// mantem o front consistente mesmo em item legado/corrompido.
 export function coresImprEfetiva(it: ItemOrcamento, slot: number): number | null {
   const max = typeof it.coresImpressaoMax === "number" ? it.coresImpressaoMax : 0;
-  if (max <= 0) return 0;
   const v = it.coresImpressao?.[slot];
+  // Cromia e uma escolha valida (mesmo com max 0: produto so "Sem impressao"/Cromia).
+  if (it.temCromia && v === CROMIA) return CROMIA;
+  // Sem impressao configuravel (max 0) e sem Cromia: so resta "Sem impressao" (0).
+  if (max <= 0 && !it.temCromia) return 0;
   return typeof v === "number" ? v : null;
 }
 
@@ -128,9 +147,13 @@ export function normalizarItem(raw: ItemLegado): ItemOrcamento {
   // Alinha coresImpressao a qtds: para cada faixa mantida, preserva a escolha salva
   // (inteiro 0..max) ou cai em null (nao escolhido). Item legado (sem o campo) vira
   // tudo null; com max 0 isso nao trava nada (coresImprEfetiva devolve 0).
+  const temCromia = raw.temCromia === true;
   const ciBruto = Array.isArray(raw.coresImpressao) ? raw.coresImpressao : [];
   const coresImpressao = pares.map(({ i }) => {
     const v = ciBruto[i];
+    // O sentinela CROMIA passa intacto SO quando o produto/item tem Cromia; num
+    // produto sem Cromia um CROMIA perdido cai no filtro abaixo e vira null.
+    if (temCromia && v === CROMIA) return CROMIA;
     return typeof v === "number" &&
       Number.isInteger(v) &&
       v >= 0 &&
@@ -154,6 +177,7 @@ export function normalizarItem(raw: ItemLegado): ItemOrcamento {
       typeof raw.quantidadeMinima === "number" ? raw.quantidadeMinima : undefined,
     coresImpressao,
     coresImpressaoMax,
+    temCromia,
   };
 }
 
@@ -232,7 +256,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
         // Alinha o array ao tamanho de qtds antes de gravar a escolha do slot.
         while (ci.length < it.qtds.length) ci.push(null);
         ci[slot] =
-          valor === null ? null : Math.min(Math.max(0, Math.trunc(valor)), Math.max(0, max));
+          valor === null
+            ? null
+            : it.temCromia && valor === CROMIA
+              ? // Cromia: so aceita em item com temCromia; passa intacta (ignora o max).
+                CROMIA
+              : Math.min(Math.max(0, Math.trunc(valor)), Math.max(0, max));
         return { ...it, coresImpressao: ci };
       }),
     );

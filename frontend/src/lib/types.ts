@@ -84,6 +84,11 @@ export type Produto = {
   // faixa de quantidade (0 = "Sem impressao"). Opcional: quando ausente (backend
   // ainda sem o campo) o front trata como 0 (so "Sem impressao"), sem bloquear.
   coresImpressaoMax?: number;
+  // Produto aceita impressao em Cromia (policromia) (Payload: temCromia, boolean).
+  // Quando true, o seletor de cores de impressao por faixa mostra a opcao "Cromia"
+  // depois do numero maximo de cores; a escolha de cada faixa passa a ser um numero
+  // 0..max OU Cromia (exclusivos). Opcional: ausente/false = sem Cromia.
+  temCromia?: boolean;
 };
 
 // Categorias do produto para filtrar/contar no catalogo, com fallback no primario

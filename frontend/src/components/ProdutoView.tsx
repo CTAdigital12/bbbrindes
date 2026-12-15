@@ -85,6 +85,13 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   // campo ausente no backend) = sem impressao configuravel: o seletor por faixa
   // nao aparece e nada trava (a unica opcao seria "Sem impressao").
   const coresMax = produto.coresImpressaoMax ?? 0;
+  // Produto aceita Cromia (policromia): flag do backend. Quando ligado, o seletor
+  // mostra a opcao "Cromia" depois do numero maximo de cores.
+  const temCromia = !!produto.temCromia;
+  // Tem impressao configuravel quando aceita numero de cores (coresMax >= 1) OU
+  // Cromia. Define se o seletor por faixa aparece e se a escolha e obrigatoria.
+  // Um produto so com Cromia (coresMax 0 + temCromia) tambem entra aqui.
+  const temImpressao = coresMax >= 1 || temCromia;
 
   // Video da linha (YouTube): converte a URL de watch em embed.
   const ytId = produto.videoUrl?.match(/[?&]v=([\w-]+)/)?.[1];
@@ -346,11 +353,11 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     setErroQtd([false, false, false]);
 
     // Cada faixa com quantidade valida PRECISA de uma escolha de cores de impressao
-    // (0 = "sem impressao" vale, mas tem que ser escolhido; nao pode ficar null). So
-    // exige quando o produto tem impressao configuravel (coresMax >= 1); com 0 a
-    // unica opcao seria "sem impressao" e nada trava. A trava obrigatoria tambem roda
-    // na /orcamento; aqui so evita que o item entre no carrinho sem a escolha.
-    if (coresMax >= 1) {
+    // (0 = "sem impressao" e Cromia valem, mas tem que ser escolhidos; nao pode ficar
+    // null). So exige quando o produto tem impressao configuravel (numero de cores OU
+    // Cromia); sem nada disso a unica opcao seria "sem impressao" e nada trava. A trava
+    // obrigatoria tambem roda na /orcamento; aqui so evita que o item entre sem a escolha.
+    if (temImpressao) {
       const errosCor = qtdsNum.map((n, i) => n >= minQtd && coresImpr[i] === null);
       if (errosCor.some(Boolean)) {
         setErroCor(errosCor);
@@ -364,12 +371,13 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     setErroCor([false, false, false]);
 
     const qtds = qtdsNum.filter((n) => n >= minQtd);
-    // coresImpressao alinhado a `qtds` (mesmo filtro das quantidades): com coresMax 0
-    // a escolha vira 0 ("sem impressao") em todas as faixas; senao usa a escolha feita.
+    // coresImpressao alinhado a `qtds` (mesmo filtro das quantidades): sem impressao
+    // configuravel a escolha vira 0 ("sem impressao") em todas as faixas; senao usa a
+    // escolha feita (um numero 0..max ou o sentinela CROMIA).
     const coresImpressao = qtdsNum
       .map((n, slot) => ({ n, slot }))
       .filter(({ n }) => n >= minQtd)
-      .map(({ slot }) => (coresMax >= 1 ? coresImpr[slot] : 0));
+      .map(({ slot }) => (temImpressao ? coresImpr[slot] : 0));
     const corSel = baseCores.find((c) => c.nome === corBaseNome);
     adicionar({
       produtoSlug: produto.slug,
@@ -385,6 +393,9 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
       // validar na /orcamento).
       coresImpressao,
       coresImpressaoMax: coresMax,
+      // Flag de Cromia do produto: a /orcamento precisa dela pra manter o sentinela
+      // CROMIA (o normalizarItem so o preserva quando o item tem temCromia).
+      temCromia,
       // imagem crua (o display resolve via imgSrc): foto da cor escolhida ou a 1a.
       imagem: corSel?.imagem || imagens[0],
       codigoSite: produto.codigoSite,
@@ -645,8 +656,9 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
               {/* Cores de impressao da logo, POR FAIXA, com revelacao progressiva:
                   so o seletor da faixa ativa (focada) aparece; a escolha de cada
                   faixa persiste. So renderiza quando o produto aceita impressao
-                  (coresMax >= 1) e a faixa ativa tem quantidade. */}
-              {coresMax >= 1 && faixaAtiva !== null && qtdsNum[faixaAtiva] > 0 && (
+                  (numero de cores OU Cromia) e a faixa ativa tem quantidade. Um
+                  produto so com Cromia (coresMax 0 + temCromia) tambem renderiza. */}
+              {temImpressao && faixaAtiva !== null && qtdsNum[faixaAtiva] > 0 && (
                 <SeletorCoresImpressao
                   max={coresMax}
                   valor={coresImpr[faixaAtiva]}
@@ -654,6 +666,7 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
                   qtd={qtdsNum[faixaAtiva]}
                   erro={erroCor[faixaAtiva]}
                   idGrupo="impr-pdp"
+                  temCromia={temCromia}
                 />
               )}
             </div>

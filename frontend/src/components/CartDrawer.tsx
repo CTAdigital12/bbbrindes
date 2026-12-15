@@ -78,9 +78,9 @@ export default function CartDrawer() {
               const src = imgSrc(it.imagem);
               const cores = coresDoItem(it);
               // Mantem o slot pra anexar a escolha de cores de impressao ao chip da
-              // faixa (so quando o produto aceita impressao, coresImpressaoMax >= 1).
+              // faixa (so quando o produto aceita impressao: numero de cores OU Cromia).
               const faixas = it.qtds.map((q, slot) => ({ q, slot })).filter(({ q }) => q > 0);
-              const temImpr = (it.coresImpressaoMax ?? 0) >= 1;
+              const temImpr = (it.coresImpressaoMax ?? 0) >= 1 || !!it.temCromia;
               return (
                 <div className="ci" key={`${it.produtoSlug}-${it.corBase ?? ""}-${it.corAcessorio ?? ""}-${k}`}>
                   {src ? (

@@ -69,6 +69,9 @@ type ProdutoDoc = {
   // o backend). Ausente em produto antigo = sem o campo (o mapper deixa undefined e
   // o front trata como 0, so "Sem impressao").
   coresImpressaoMax?: number;
+  // Produto aceita impressao em Cromia (policromia) (contrato fechado com o backend).
+  // Ausente/false em produto antigo = sem Cromia (o mapper deixa false).
+  temCromia?: boolean;
 };
 
 // Cor sem hex definido (o dado de cor estruturado ainda nao veio do Plinio):
@@ -210,6 +213,8 @@ function mapear(doc: ProdutoDoc): Produto {
       typeof doc.coresImpressaoMax === "number" && doc.coresImpressaoMax >= 0
         ? Math.trunc(doc.coresImpressaoMax)
         : undefined,
+    // So true quando o backend mandou true; qualquer outra coisa = sem Cromia.
+    temCromia: doc.temCromia === true,
   };
 }
 
