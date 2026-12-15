@@ -894,24 +894,28 @@ h2.h{font-size:24px;letter-spacing:-.02em;font-weight:600;margin:0 0 16px}
 .qchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .qchip{font-size:11.5px;font-weight:600;color:var(--deep);background:#f1f6e8;border-radius:var(--pill);padding:3px 10px;white-space:nowrap}
 
-/* Seletor de CORES DE IMPRESSAO por faixa (SeletorCoresImpressao): rotulo + botoes
-   0..max. Na PDP aparece sob os campos de quantidade (revelacao progressiva); na
-   lista do /orcamento usa a variante compacta (.impr-sm). Herda a paleta dos campos
-   de quantidade (fundo #f3f5ec, acento verde na selecao). */
+/* Seletor de CORES DE IMPRESSAO por faixa (SeletorCoresImpressao): rotulo + DROPDOWN
+   (select nativo, abre pra baixo) com as opcoes 0..max (+ Cromia). Na PDP aparece sob
+   os campos de quantidade (revelacao progressiva); na lista do /orcamento usa a
+   variante compacta (.impr-sm). Herda a paleta dos campos de quantidade (fundo
+   #f3f5ec, acento verde quando escolhido). */
 .impr{margin-top:12px;display:grid;gap:8px}
 .impr-lbl{font-size:13px;font-weight:600;color:var(--ink)}
 .impr-lbl span{font-weight:400;color:var(--muted)}
-.impr-opts{display:flex;flex-wrap:wrap;gap:8px}
-.impr-opt{height:40px;min-width:40px;padding:0 14px;border-radius:12px;background:#f3f5ec;color:var(--deep);font-size:14px;font-weight:600;box-shadow:inset 0 0 0 1px transparent;transition:.15s;white-space:nowrap}
-.impr-opt:hover{box-shadow:inset 0 0 0 1.5px var(--sage)}
-.impr-opt.on{background:#fff;box-shadow:inset 0 0 0 1.5px var(--green)}
-.impr-err .impr-opt{box-shadow:inset 0 0 0 1.5px #c9473f}
-.impr-err .impr-opt.on{box-shadow:inset 0 0 0 1.5px var(--green)}
+.impr-select-wrap{position:relative}
+.impr-select{appearance:none;-webkit-appearance:none;-moz-appearance:none;width:100%;height:44px;padding:0 42px 0 14px;border-radius:12px;background:#f3f5ec;color:var(--deep);font-size:14px;font-weight:600;box-shadow:inset 0 0 0 1px transparent;cursor:pointer;transition:.15s}
+.impr-select:hover{box-shadow:inset 0 0 0 1.5px var(--sage)}
+.impr-select:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px var(--green)}
+.impr-select.on{background:#fff;box-shadow:inset 0 0 0 1.5px var(--green)}
+.impr-err .impr-select{box-shadow:inset 0 0 0 1.5px #c9473f}
+.impr-err .impr-select.on{box-shadow:inset 0 0 0 1.5px var(--green)}
+/* Seta do dropdown (chevron CSS), nao captura o clique. */
+.impr-select-wrap::after{content:"";position:absolute;right:17px;top:50%;width:8px;height:8px;border-right:2px solid var(--deep);border-bottom:2px solid var(--deep);transform:translateY(-70%) rotate(45deg);pointer-events:none}
 .impr-warn{color:#9a4b00;font-size:12.5px}
 /* Variante compacta na lista do orcamento. */
 .impr-sm{margin-top:10px;gap:6px}
 .impr-sm .impr-lbl{font-size:12px}
-.impr-sm .impr-opt{height:34px;min-width:34px;padding:0 11px;font-size:13px}
+.impr-sm .impr-select{height:38px;font-size:13px}
 .imprlist{display:grid;gap:6px;margin-top:8px}
 
 /* Carrossel: video como SLIDE do palco (sem modal). 16:9 centrado no .stage. */
@@ -950,11 +954,6 @@ h2.h{font-size:24px;letter-spacing:-.02em;font-weight:600;margin:0 0 16px}
 @media(max-width:760px){
  .oi .qtys{grid-template-columns:repeat(3,minmax(0,64px));gap:6px}
  .oi .qtys input{height:40px}
- /* Cores de impressao no mobile: em vez de flex-wrap irregular (pior ainda com o
-    pill largo "Cromia"), uma grade de largura igual com 2 opcoes por linha. Os
-    rotulos de texto ("Sem impressao", "Cromia") ocupam a celula inteira sem
-    estourar a linha. Desktop fica inalterado (regra so dentro do media query). */
- .impr-opts{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
- .impr-opt{width:100%;min-width:0;padding:0 10px}
- .impr-sm .impr-opts{gap:6px}
+ /* Cores de impressao no mobile: o dropdown (.impr-select) ja e full-width e abre o
+    picker nativo do sistema, entao nao precisa de override de layout aqui. */
 }
