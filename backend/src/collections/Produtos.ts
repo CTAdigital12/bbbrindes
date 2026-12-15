@@ -2,7 +2,8 @@ import type { CollectionConfig, TextFieldSingleValidation } from 'payload'
 
 import { isAdmin, isEditorOrAdmin } from '../access/byRole'
 import { slugField } from '../fields/slug'
-import { corPorCodigo } from '../components/produto/cores-bb'
+import { corPorCodigo, corPorNome } from '../components/produto/cores-bb'
+import { derivarCombinacoesAfterRead } from '../components/produto/combinacoes'
 
 // Produto do catalogo. Schema alinhado ao modelo validado com o Plinio
 // (docs/modelo-produto.md, secoes 4 e 11) e a planilha real de produtos.
@@ -41,6 +42,14 @@ export const Produtos: CollectionConfig = {
     create: isEditorOrAdmin,
     update: isEditorOrAdmin,
     delete: isAdmin,
+  },
+  // Serializacao do composto base x tampa (item combinacoes): enriquece
+  // variacao.combinacoes com codigoBase/codigoAcessorio/hex derivados da paleta BB na
+  // leitura de /api/produtos (contrato que o site consome). Ver components/produto/
+  // combinacoes.ts. Os hooks de rebuild do site (afterChange/afterDelete) sao somados a
+  // parte por withRebuildHooks no payload.config.
+  hooks: {
+    afterRead: [derivarCombinacoesAfterRead],
   },
   fields: [
     // Identificacao (sidebar). Dois codigos: comercial (site) e integrador (CIGAM).
@@ -239,6 +248,11 @@ export const Produtos: CollectionConfig = {
         },
         { name: 'acessorioNaoPreencher', type: 'checkbox', defaultValue: true },
         {
+          // SUPERSEDED pelo modelo mirror + `combinacoes` (a disponibilidade de cor da
+          // tampa no site passa a ser: tampa = garrafa por padrao + excecoes em
+          // `combinacoes`). Mantido no schema para NAO quebrar dado ja gravado e os
+          // consumidores atuais (CodigosPorCorView, mapper do front). Nao remover sem
+          // migracao do dado existente.
           name: 'coresAcessorio',
           type: 'array',
           labels: { singular: 'Cor (acessorio)', plural: 'Cores (acessorio)' },
@@ -264,6 +278,63 @@ export const Produtos: CollectionConfig = {
               relationTo: 'media',
               filterOptions: { mimeType: { contains: 'image' } },
               admin: { description: 'Foto na cor.' },
+            },
+          ],
+        },
+        // Combinacoes base x tampa (modelo composto). A tampa HERDA a cor da garrafa por
+        // padrao (tampa = garrafa): esse caso e IMPLICITO e NAO entra aqui. Armazena SO as
+        // EXCECOES (garrafa cor X com a tampa cor Y, Y != X), e so com a imagem da
+        // combinacao. codigoBase/codigoAcessorio/hex NAO sao gravados: derivam da paleta BB
+        // no afterRead (ver components/produto/combinacoes.ts) para o /api/produtos.
+        {
+          name: 'combinacoes',
+          type: 'array',
+          label: 'Combinacoes da tampa (excecoes)',
+          labels: { singular: 'Combinacao', plural: 'Combinacoes' },
+          admin: {
+            description:
+              'So EXCECOES: garrafa de uma cor com a tampa de OUTRA cor. O caso padrao (tampa = garrafa) e automatico e nao precisa cadastro. Cadastre com a foto da combinacao.',
+          },
+          fields: [
+            {
+              name: 'corBase',
+              type: 'text',
+              required: true,
+              label: 'Cor da garrafa (base)',
+              admin: {
+                description: 'Nome da cor da base, como cadastrada na aba Cores (ex. Preto).',
+              },
+            },
+            {
+              name: 'corAcessorio',
+              type: 'text',
+              required: true,
+              label: 'Cor da tampa (acessorio)',
+              // A cor da tampa precisa resolver a um codigo valido da paleta BB. O picker do
+              // admin so oferece cores da paleta; este validate e a rede de seguranca (aceita
+              // tanto a paleta estatica CORES_BB quanto cores da collection editavel cores-bb).
+              validate: (async (value, { req }) => {
+                if (!value) return 'Escolha a cor da tampa na paleta BB.'
+                const nome = String(value)
+                if (corPorNome(nome)) return true
+                const { totalDocs } = await req.payload.count({
+                  collection: 'cores-bb',
+                  where: { nome: { equals: nome } },
+                  req,
+                })
+                return totalDocs > 0 || 'Cor da tampa nao encontrada na paleta BB.'
+              }) satisfies TextFieldSingleValidation,
+              admin: {
+                description:
+                  'Cor da tampa, escolhida na paleta mestra da BB (garante codigo valido no CRM).',
+              },
+            },
+            {
+              name: 'imagem',
+              type: 'upload',
+              relationTo: 'media',
+              filterOptions: { mimeType: { contains: 'image' } },
+              admin: { description: 'Foto desta combinacao garrafa x tampa.' },
             },
           ],
         },

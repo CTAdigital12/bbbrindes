@@ -37,6 +37,16 @@ type Slide =
   | { tipo: "dimensoes"; src: string }
   | { tipo: "video"; embedUrl: string; posterSrc: string };
 
+// Opcao de cor da TAMPA (acessorio) de um produto composto, derivada da cor da
+// garrafa selecionada. `espelho` = a tampa igual a garrafa (sempre disponivel);
+// as demais sao excecoes liberadas por combinacao cadastrada (com foto propria).
+type OpcaoTampa = {
+  nome: string;
+  hex?: string;
+  imagem?: string;
+  espelho: boolean;
+};
+
 const SELO_SLIDE: Partial<Record<Slide["tipo"], string>> = {
   ambientada: "Ambiente",
   dimensoes: "Medidas",
@@ -59,8 +69,16 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   const rotuloBase = produto.variacao?.base?.rotulo || "Cor";
   const acessorioBloco = produto.variacao?.acessorio;
   const acessorioCores = useMemo(() => acessorioBloco?.cores ?? [], [acessorioBloco]);
-  const temAcessorio = !!acessorioBloco && !acessorioBloco.naoPreencher && acessorioCores.length > 0;
+  // Produto COMPOSTO (tem tampa) = o bloco acessorio esta ligado (naoPreencher =
+  // false). Nao depende mais de haver cores de acessorio proprias: a tampa espelha
+  // a garrafa, entao mesmo sem cor propria o seletor da tampa aparece com a cor da
+  // garrafa (decisao Fabio 15/12). Produto antigo/simples tem acessorio.naoPreencher
+  // = true (default do mapper) e segue com 1 seletor so.
+  const temAcessorio = !!acessorioBloco && !acessorioBloco.naoPreencher;
   const rotuloAcessorio = acessorioBloco?.rotulo || "Cor";
+  // Excecoes de cor da tampa (garrafa X + tampa Y != X, cada uma com imagem).
+  // Vem do backend em variacao.combinacoes; o espelho (X,X) NAO vem (e implicito).
+  const combinacoes = useMemo(() => produto.variacao?.combinacoes ?? [], [produto.variacao]);
 
   // No SITE PUBLICO, a bolinha de cor so aparece quando a cor tem foto vinculada
   // (cores[].imagem com URL utilizavel, testada pelo mesmo imgSrc da galeria). Cor
@@ -117,6 +135,9 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     // deduplica por src: foto que ja veio da base (ou da galeria) nao duplica slide.
     // Produto base-only nao tem cor de acessorio: este loop nao adiciona nada.
     for (const c of acessorioCores) addFoto(c.imagem);
+    // Fotos das COMBINACOES (excecoes de tampa): cada excecao liberada troca a foto
+    // principal ao ser escolhida, entao a imagem dela precisa ser um slide do carrossel.
+    for (const comb of combinacoes) addFoto(comb.imagem);
     for (const src of imagens) addFoto(src);
     const amb = imgSrc(produto.imagemAmbientada);
     if (amb && !vistos.has(amb)) {
@@ -137,55 +158,64 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
       });
     }
     return out;
-  }, [baseCores, acessorioCores, imagens, produto.imagemAmbientada, produto.imagemDimensoes, embedUrl]);
+  }, [baseCores, acessorioCores, combinacoes, imagens, produto.imagemAmbientada, produto.imagemDimensoes, embedUrl]);
 
-  // Mapa src-da-foto -> nome da cor base, para clicar numa cor navegar ate o
-  // slide daquela cor (quando a cor tem foto propria em cores[].imagem).
-  const slideDaCorBase = useMemo(() => {
+  // Mapa src-resolvida -> indice do slide de foto, para navegar o carrossel ate a
+  // foto de uma cor/combinacao ao escolhe-la (base, espelho ou excecao de tampa).
+  const slideDaFotoSrc = useMemo(() => {
     const m = new Map<string, number>();
-    baseCores.forEach((c) => {
-      const cs = imgSrc(c.imagem);
-      if (!cs) return;
-      const idx = slides.findIndex((s) => s.tipo === "foto" && s.src === cs);
-      if (idx >= 0) m.set(c.nome, idx);
+    slides.forEach((s, i) => {
+      if (s.tipo === "foto") m.set(s.src, i);
     });
     return m;
-  }, [baseCores, slides]);
-
-  // Mesmo mapa para as cores de ACESSORIO: nome da cor -> slide da foto dela,
-  // para clicar numa bolinha de acessorio navegar o carrossel igual a base.
-  const slideDaCorAcessorio = useMemo(() => {
-    const m = new Map<string, number>();
-    acessorioCores.forEach((c) => {
-      const cs = imgSrc(c.imagem);
-      if (!cs) return;
-      const idx = slides.findIndex((s) => s.tipo === "foto" && s.src === cs);
-      if (idx >= 0) m.set(c.nome, idx);
-    });
-    return m;
-  }, [acessorioCores, slides]);
+  }, [slides]);
 
   // Selecao inicial cai na 1a cor COM foto (a 1a bolinha que o site mostra), nao
   // na 1a cor do cadastro (que pode estar sem foto e, portanto, sem bolinha).
   const [corBaseNome, setCorBaseNome] = useState(baseCoresComFoto[0]?.nome ?? "");
-  const [corAcessorioNome, setCorAcessorioNome] = useState(acessorioCoresComFoto[0]?.nome ?? "");
+  // Tampa (acessorio) ESPELHA a garrafa por padrao: comeca na MESMA cor da base.
+  // Fallback na 1a cor de acessorio com foto so pro caso raro de produto sem cor
+  // base com foto (ex.: 110G), em que a legenda/abertura se apoia no acessorio.
+  const [corAcessorioNome, setCorAcessorioNome] = useState(
+    baseCoresComFoto[0]?.nome ?? acessorioCoresComFoto[0]?.nome ?? "",
+  );
   // A PDP abre JA na foto da 1a cor base com foto (a bolinha que nasce
-  // selecionada), nao num slide generico. A cor interna (acessorio) nao tem foto
-  // propria no carrossel (as fotos sao por cor unica da base), entao a base manda
-  // na foto principal; a interna padrao ja vem selecionada no seletor. Inicializador
-  // preguicoso: roda uma vez, espelha o slideDaCorBase.get(nome) do clique manual e
-  // nao reposiciona o slide depois (nao entra em loop nem atropela clique do usuario).
-  // Sem cor base com foto, cai no slide 0 (comportamento de hoje).
+  // selecionada), nao num slide generico. Inicializador preguicoso: roda uma vez,
+  // espelha o slideDaFotoSrc.get(src) do clique manual e nao reposiciona o slide
+  // depois (nao entra em loop nem atropela clique do usuario). Sem cor base com
+  // foto, tenta a 1a cor de acessorio com foto (110G); senao cai no slide 0.
   const [slideIdx, setSlideIdx] = useState(() => {
-    const nomeBase = baseCoresComFoto[0]?.nome;
-    const idxBase = nomeBase ? slideDaCorBase.get(nomeBase) : undefined;
+    const base = baseCoresComFoto[0];
+    const idxBase = base ? slideDaFotoSrc.get(imgSrc(base.imagem)) : undefined;
     if (typeof idxBase === "number") return idxBase;
-    // Produto cuja foto esta so na cor de acessorio (ex.: 110G): abre na foto da
-    // 1a cor de acessorio com foto (a bolinha que nasce selecionada no seletor).
-    const nomeAcess = acessorioCoresComFoto[0]?.nome;
-    const idxAcess = nomeAcess ? slideDaCorAcessorio.get(nomeAcess) : undefined;
+    const acess = acessorioCoresComFoto[0];
+    const idxAcess = acess ? slideDaFotoSrc.get(imgSrc(acess.imagem)) : undefined;
     return typeof idxAcess === "number" ? idxAcess : 0;
   });
+
+  // Opcoes de cor da TAMPA para a garrafa (cor base) selecionada X:
+  //  - ESPELHO (X,X): sempre disponivel, usa hex e foto da propria cor base X;
+  //  - EXCECOES (X,Y): cada combinacao com corBase == X e imagem presente, usando
+  //    corAcessorio/hex/imagem da combinacao.
+  // Cores de tampa que nao sejam o espelho nem uma excecao-com-foto NAO aparecem.
+  // Recalcula quando a garrafa muda (as excecoes sao por cor de garrafa).
+  const opcoesTampa = useMemo<OpcaoTampa[]>(() => {
+    if (!temAcessorio) return [];
+    const corBaseSel = baseCores.find((c) => c.nome === corBaseNome);
+    if (!corBaseSel) return [];
+    const out: OpcaoTampa[] = [
+      { nome: corBaseSel.nome, hex: corBaseSel.hex, imagem: corBaseSel.imagem, espelho: true },
+    ];
+    for (const comb of combinacoes) {
+      if (comb.corBase !== corBaseNome) continue;
+      // Excecao so entra com foto cadastrada (sem imagem nao vira swatch).
+      if (!imgSrc(comb.imagem)) continue;
+      // Uma "excecao" igual a propria garrafa ja e o espelho: nao duplica.
+      if (comb.corAcessorio === corBaseSel.nome) continue;
+      out.push({ nome: comb.corAcessorio, hex: comb.hex, imagem: comb.imagem, espelho: false });
+    }
+    return out;
+  }, [temAcessorio, baseCores, corBaseNome, combinacoes]);
   // Quantidades como strings para suportar campos opcionais vazios e a formatacao
   // de milhar ao sair do campo. A 1a inicia com o minimo; as outras vazias.
   const [qtdsStr, setQtdsStr] = useState<string[]>([fmt(minQtd), "", ""]);
@@ -235,9 +265,11 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
 
   const mainSrc = slides.find((s) => s.tipo === "foto")?.src ?? "";
   const corHex = (baseCores.find((c) => c.nome === corBaseNome) ?? baseCoresComFoto[0])?.hex;
-  const corAcessorioHex = (
-    acessorioCores.find((c) => c.nome === corAcessorioNome) ?? acessorioCoresComFoto[0]
-  )?.hex;
+  // Hex da tampa selecionada: 1o pela opcao de tampa (espelho ou excecao); fallback
+  // nas cores de acessorio para o caso-legenda sem cor base com foto (110G).
+  const corAcessorioHex =
+    opcoesTampa.find((o) => o.nome === corAcessorioNome)?.hex ??
+    (acessorioCores.find((c) => c.nome === corAcessorioNome) ?? acessorioCoresComFoto[0])?.hex;
   const waText = `${WA}?text=${encodeURIComponent("Olá! Quero um orçamento de " + produto.nome)}`;
 
   const temDimensoes = slides.some((s) => s.tipo === "dimensoes");
@@ -298,18 +330,30 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     setSlideIdx((i) => (i + d + slides.length) % slides.length);
   }
 
+  // Navega o carrossel ate o slide da foto `raw` (crua), se ela existir como slide.
+  function irParaFoto(raw?: string) {
+    const cs = imgSrc(raw);
+    if (!cs) return;
+    const idx = slideDaFotoSrc.get(cs);
+    if (typeof idx === "number") setSlideIdx(idx);
+  }
+
   function escolherCorBase(nome: string) {
     setCorBaseNome(nome);
+    // A tampa ESPELHA a garrafa: ao trocar a garrafa, a tampa volta ao espelho (a
+    // mesma cor da nova garrafa). O usuario pode entao escolher uma excecao liberada.
+    setCorAcessorioNome(nome);
     // Clicar numa cor com foto propria navega ate o slide daquela cor no carrossel.
-    const idx = slideDaCorBase.get(nome);
-    if (typeof idx === "number") setSlideIdx(idx);
+    const base = baseCores.find((c) => c.nome === nome);
+    irParaFoto(base?.imagem);
   }
 
   function escolherCorAcessorio(nome: string) {
     setCorAcessorioNome(nome);
-    // Igual a base: clicar numa cor de acessorio com foto navega ate o slide dela.
-    const idx = slideDaCorAcessorio.get(nome);
-    if (typeof idx === "number") setSlideIdx(idx);
+    // Navega ate a foto da tampa escolhida: espelho usa a foto da cor base; excecao
+    // usa a foto da combinacao. Ambas estao no carrossel (slideDaFotoSrc).
+    const opc = opcoesTampa.find((o) => o.nome === nome);
+    irParaFoto(opc?.imagem);
   }
 
   function setSlotDigitos(slot: number, v: string) {
@@ -379,10 +423,17 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
       .filter(({ n }) => n >= minQtd)
       .map(({ slot }) => (temImpressao ? coresImpr[slot] : 0));
     const corSel = baseCores.find((c) => c.nome === corBaseNome);
+    // Foto do item no orcamento: quando a tampa e uma EXCECAO (cor != garrafa), usa a
+    // foto da combinacao; no espelho usa a foto da cor base. Cai na 1a da galeria.
+    const opcTampaSel = temAcessorio ? opcoesTampa.find((o) => o.nome === corAcessorioNome) : undefined;
+    const imagemItem =
+      (opcTampaSel && !opcTampaSel.espelho ? opcTampaSel.imagem : corSel?.imagem) || imagens[0];
     adicionar({
       produtoSlug: produto.slug,
       nome: produto.nome,
       corBase: corBaseNome || undefined,
+      // No espelho corAcessorioNome == corBaseNome, entao corAcessorio = corBase (a
+      // cor da tampa SEMPRE acompanha o item, mesmo igual a garrafa).
       corAcessorio: temAcessorio ? corAcessorioNome || undefined : undefined,
       rotuloBase: produto.variacao?.base?.rotulo || undefined,
       rotuloAcessorio: temAcessorio ? acessorioBloco?.rotulo || undefined : undefined,
@@ -396,16 +447,22 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
       // Flag de Cromia do produto: a /orcamento precisa dela pra manter o sentinela
       // CROMIA (o normalizarItem so o preserva quando o item tem temCromia).
       temCromia,
-      // imagem crua (o display resolve via imgSrc): foto da cor escolhida ou a 1a.
-      imagem: corSel?.imagem || imagens[0],
+      // imagem crua (o display resolve via imgSrc): foto da cor/combinacao ou a 1a.
+      imagem: imagemItem,
       codigoSite: produto.codigoSite,
     });
     abrir();
     toast("Adicionado ao orçamento");
   }
 
-  // Resumo de cor para a barra fixa (base + acessorio).
-  const corSticky = [corBaseNome, temAcessorio ? corAcessorioNome : ""].filter(Boolean).join(" · ");
+  // Resumo de cor para a barra fixa (base + acessorio). No espelho (tampa = garrafa)
+  // a cor da tampa repetiria a da garrafa: nesse caso mostra so a cor base.
+  const corSticky = [
+    corBaseNome,
+    temAcessorio && corAcessorioNome && corAcessorioNome !== corBaseNome ? corAcessorioNome : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const qtdSticky = qtdsNum[0] || minQtd;
 
   return (
@@ -588,8 +645,11 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
               </div>
             )}
 
-            {/* Seletor de cor ACESSORIO (so quando ligado, com cores E com foto no front) */}
-            {temAcessorio && acessorioCoresComFoto.length > 0 && (
+            {/* Seletor de cor ACESSORIO (tampa): a tampa ESPELHA a garrafa. As opcoes
+                sao sempre o espelho (cor da garrafa selecionada) + as excecoes
+                liberadas por combinacao cadastrada com foto. Sem excecoes, aparece so
+                o espelho (uma unica opcao, travada na cor da garrafa). */}
+            {temAcessorio && opcoesTampa.length > 0 && (
               <div>
                 <div className="lbl">
                   <span className="cn">
@@ -600,23 +660,23 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
                       </>
                     ) : null}
                   </span>
-                  {acessorioCoresComFoto.length > 1 && (
-                    <span>{acessorioCoresComFoto.length} cores</span>
-                  )}
+                  {opcoesTampa.length > 1 && <span>{opcoesTampa.length} cores</span>}
                 </div>
                 <div
-                  className={`colors${acessorioCoresComFoto.length > 9 ? " sm" : ""}`}
-                  style={{ "--cols": gridCols(acessorioCoresComFoto.length) } as CSSProperties}
+                  className={`colors${opcoesTampa.length > 9 ? " sm" : ""}`}
+                  style={{ "--cols": gridCols(opcoesTampa.length) } as CSSProperties}
                 >
-                  {acessorioCoresComFoto.map((c) => (
+                  {opcoesTampa.map((o, i) => (
                     <button
-                      key={c.nome}
+                      key={`${o.nome}-${i}`}
                       type="button"
-                      className={c.nome === corAcessorioNome ? "on" : ""}
-                      style={{ background: c.hex }}
-                      onClick={() => escolherCorAcessorio(c.nome)}
-                      aria-label={c.nome}
-                      aria-pressed={c.nome === corAcessorioNome}
+                      className={o.nome === corAcessorioNome ? "on" : ""}
+                      style={{ background: o.hex }}
+                      onClick={() => escolherCorAcessorio(o.nome)}
+                      aria-label={
+                        o.espelho ? `${o.nome} (igual à ${rotuloBase.toLowerCase()})` : o.nome
+                      }
+                      aria-pressed={o.nome === corAcessorioNome}
                     />
                   ))}
                 </div>
