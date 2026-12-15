@@ -16,7 +16,14 @@ export type SolicitanteLead = {
 export type ItemLead = {
   produtoSlug: string
   nome: string
+  // `cor` = texto combinado das cores ("Garrafa preto - Tampa creme"), para exibir.
+  // `corBase`/`corAcessorio` = os labels separados da garrafa (base) e da tampa
+  // (acessorio), repassados ao n8n pra ele casar garrafa x tampa sem reparsear o
+  // texto. Opcionais: faltam no produto de cor unica (corAcessorio) ou quando o
+  // item nao tem cor. O backend so os repassa, nao monta fk_id (isso e no n8n).
   cor?: string
+  corBase?: string
+  corAcessorio?: string
   quantidade: number
   // Escolha de impressao da faixa (feature Cromia, pauta 14/12). `cromia` = a faixa
   // usa Cromia (impressao full color), exclusiva com o numero de cores. Quando

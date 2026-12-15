@@ -105,3 +105,67 @@ describe("payload de /orcamento com Cromia", () => {
     expect(porSlug["squeeze-300ml"].coresImpressao).toBe(2);
   });
 });
+
+describe("payload de /orcamento com corBase e corAcessorio", () => {
+  it("manda corBase e corAcessorio quando o item os tem, e omite quando nao tem", async () => {
+    semearCarrinho([
+      // Composto garrafa x tampa: corBase + corAcessorio.
+      {
+        produtoSlug: "cantil-110",
+        nome: "Cantil 110",
+        corBase: "Preto",
+        corAcessorio: "Creme",
+        rotuloBase: "Garrafa",
+        rotuloAcessorio: "Tampa",
+        qtds: [500],
+        coresImpressao: [0],
+        coresImpressaoMax: 6,
+      },
+      // Sem tampa: so corBase (corAcessorio ausente).
+      {
+        produtoSlug: "squeeze-300ml",
+        nome: "Squeeze 300ml",
+        corBase: "Azul",
+        qtds: [1000],
+        coresImpressao: [0],
+        coresImpressaoMax: 3,
+      },
+    ]);
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <CartProvider>
+        <OrcamentoPage />
+      </CartProvider>,
+    );
+
+    await screen.findByText("Cantil 110");
+
+    preencherFormulario();
+    fireEvent.click(screen.getByRole("button", { name: /Enviar pedido de orçamento/i }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+
+    const init = fetchMock.mock.calls[0]?.[1];
+    const body = JSON.parse(String(init?.body ?? "")) as {
+      itens: { produtoSlug: string; cor?: string; corBase?: string; corAcessorio?: string }[];
+    };
+    const porSlug = Object.fromEntries(body.itens.map((l) => [l.produtoSlug, l]));
+
+    // Composto: labels separados chegam alem do `cor` combinado.
+    expect(porSlug["cantil-110"].corBase).toBe("Preto");
+    expect(porSlug["cantil-110"].corAcessorio).toBe("Creme");
+    expect(porSlug["cantil-110"].cor).toBe("Garrafa preto · Tampa creme");
+
+    // Sem tampa: corBase presente, corAcessorio ausente no JSON (undefined some).
+    expect(porSlug["squeeze-300ml"].corBase).toBe("Azul");
+    expect(porSlug["squeeze-300ml"].corAcessorio).toBeUndefined();
+  });
+});

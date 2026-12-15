@@ -119,8 +119,11 @@ export default function OrcamentoPage() {
     // quantidade } e descarta o que nao tiver quantidade numerica. Com o novo
     // modelo (cores base x acessorio + ate 3 faixas de quantidade), mapeamos cada
     // item para UMA linha por faixa, com `cor` = texto das cores ("Garrafa preto -
-    // Tampa creme"). Assim o lead continua valido e sem perder as faixas (o total
-    // do backend soma todas). "website" e o honeypot.
+    // Tampa creme"). Alem do `cor` combinado, mandamos `corBase` e `corAcessorio`
+    // (labels separados da garrafa e da tampa) pro n8n conseguir casar garrafa x
+    // tampa sem reparsear o texto; ficam undefined quando o item nao tem. Assim o
+    // lead continua valido e sem perder as faixas (o total do backend soma todas).
+    // "website" e o honeypot.
     const itensLead = itens.flatMap((it) => {
       const cor = coresDoItem(it) || undefined;
       // Mantem o slot de cada faixa pra alinhar a escolha de cores de impressao.
@@ -133,6 +136,11 @@ export default function OrcamentoPage() {
           produtoSlug: it.produtoSlug,
           nome: it.nome,
           cor,
+          // Labels separados da garrafa (base) e da tampa (acessorio), alem do `cor`
+          // combinado. `undefined` quando o item nao tem (produto de cor unica ou
+          // sem acessorio): nunca mandamos string vazia.
+          corBase: it.corBase,
+          corAcessorio: it.corAcessorio,
           quantidade: q,
           // Numero de cores de impressao da faixa (0 = sem impressao). Quando a faixa
           // e Cromia nao ha numero de cores: coresImpressao vai null e cromia vai true.
