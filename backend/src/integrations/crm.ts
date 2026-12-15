@@ -18,6 +18,13 @@ export type ItemLead = {
   nome: string
   cor?: string
   quantidade: number
+  // Escolha de impressao da faixa (feature Cromia, pauta 14/12). `cromia` = a faixa
+  // usa Cromia (impressao full color), exclusiva com o numero de cores. Quando
+  // `cromia` e true, `coresImpressao` vem null (nao ha contagem de cores); senao
+  // `coresImpressao` = numero de cores da logo (0 = sem impressao). O n8n/Leads2b
+  // usa os dois pra montar a especificacao de impressao da oportunidade.
+  coresImpressao?: number | null
+  cromia?: boolean
   // Enriquecimento para o CRM/Leads2b (FB-7, Frente 2). Derivados do cadastro do
   // produto quando possivel; best-effort (podem faltar se o produto/cor nao casar).
   // codigoCigam = chave de integracao do produto; codigoCor = codigo da cor na
