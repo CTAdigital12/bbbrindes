@@ -201,6 +201,14 @@ const run = async () => {
   if (metodoSemArea.length > 0) {
     payload.logger.warn(`metodos-impressao: metodo marcado SEM area (checkbox do texto, area era N/A/vazia) ${metodoSemArea.length}: ${metodoSemArea.join(', ')}`)
   }
+
+  // O logger do Payload (pino) escreve de forma assincrona; sem esperar o flush, o
+  // process.exit la embaixo corta as linhas de resumo/avisos acima (foi o que aconteceu
+  // nos primeiros DRY: a saida parava no ultimo produto e o rodape sumia). Flush + pequena
+  // espera garantem que resumo e avisos cheguem ao console/arquivo antes de sair.
+  const logger = payload.logger as unknown as { flush?: () => void }
+  if (typeof logger.flush === 'function') logger.flush()
+  await new Promise((resolve) => setTimeout(resolve, 300))
 }
 
 try {
