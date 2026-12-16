@@ -27,6 +27,35 @@ function excedeuLimite(ip: string): boolean {
 
 const ehTexto = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0
 
+// Saneia UM item cru do carrinho no shape que o lead/CRM precisa, descartando
+// qualquer campo extra (ex.: imagem, quantidadeMinima). O backend nao confia no
+// cliente: so passa adiante o que esta nesta whitelist. `corBase`/`corAcessorio`
+// sao os labels separados da garrafa e da tampa (recebem o mesmo tratamento que
+// `cor`: so string nao vazia, senao undefined), repassados ao n8n pra casar
+// garrafa x tampa. Exportado pra ser testado isolado.
+export function sanitizarItemLead(i: Record<string, unknown>): ItemLead {
+  // Escolha de impressao da faixa (Cromia). Cromia nao tem contagem de cores:
+  // coresImpressao vai null. Senao, inteiro >= 0 (0 = sem impressao). O front
+  // ja manda assim, mas o backend nao confia no cliente e saneia.
+  const cromia = i.cromia === true
+  const coresBruto = Number(i.coresImpressao)
+  const coresImpressao = cromia
+    ? null
+    : Number.isFinite(coresBruto)
+      ? Math.max(0, Math.trunc(coresBruto))
+      : null
+  return {
+    produtoSlug: ehTexto(i.produtoSlug) ? String(i.produtoSlug) : '',
+    nome: String(i.nome),
+    cor: ehTexto(i.cor) ? String(i.cor) : undefined,
+    corBase: ehTexto(i.corBase) ? String(i.corBase) : undefined,
+    corAcessorio: ehTexto(i.corAcessorio) ? String(i.corAcessorio) : undefined,
+    quantidade: Math.max(0, Math.trunc(Number(i.quantidade))),
+    coresImpressao,
+    cromia,
+  }
+}
+
 function mascararEmail(email: string): string {
   const [usuario, dominio] = email.split('@')
   if (!dominio) return '***'
@@ -204,26 +233,7 @@ export const orcamentoEndpoint: Endpoint = {
     const itens: ItemLead[] = itensBrutos
       .filter((i) => ehTexto(i?.nome) && Number.isFinite(Number(i?.quantidade)))
       .slice(0, 100)
-      .map((i) => {
-        // Escolha de impressao da faixa (Cromia). Cromia nao tem contagem de cores:
-        // coresImpressao vai null. Senao, inteiro >= 0 (0 = sem impressao). O front
-        // ja manda assim, mas o backend nao confia no cliente e saneia.
-        const cromia = i.cromia === true
-        const coresBruto = Number(i.coresImpressao)
-        const coresImpressao = cromia
-          ? null
-          : Number.isFinite(coresBruto)
-            ? Math.max(0, Math.trunc(coresBruto))
-            : null
-        return {
-          produtoSlug: ehTexto(i.produtoSlug) ? String(i.produtoSlug) : '',
-          nome: String(i.nome),
-          cor: ehTexto(i.cor) ? String(i.cor) : undefined,
-          quantidade: Math.max(0, Math.trunc(Number(i.quantidade))),
-          coresImpressao,
-          cromia,
-        }
-      })
+      .map((i) => sanitizarItemLead(i))
 
     if (itens.length === 0) {
       return json({ ok: false, erro: 'Dados invalidos.', campos: ['itens'] }, 400)
