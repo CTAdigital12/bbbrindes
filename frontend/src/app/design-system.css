@@ -894,29 +894,46 @@ h2.h{font-size:24px;letter-spacing:-.02em;font-weight:600;margin:0 0 16px}
 .qchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .qchip{font-size:11.5px;font-weight:600;color:var(--deep);background:#f1f6e8;border-radius:var(--pill);padding:3px 10px;white-space:nowrap}
 
-/* Seletor de CORES DE IMPRESSAO por faixa (SeletorCoresImpressao): rotulo + DROPDOWN
-   (select nativo, abre pra baixo) com as opcoes 0..max (+ Cromia). Na PDP aparece sob
-   os campos de quantidade (revelacao progressiva); na lista do /orcamento usa a
-   variante compacta (.impr-sm). Herda a paleta dos campos de quantidade (fundo
-   #f3f5ec, acento verde quando escolhido). */
+/* Bloco de FAIXA na PDP: borda cinza fina juntando a quantidade e as cores de
+   impressao num unico bloco visual. As 3 faixas ficam empilhadas e visiveis ao
+   mesmo tempo (acabou a revelacao progressiva). So aparece em produto com
+   impressao; sem impressao a PDP segue com os 3 campos em linha (.qtys). */
+.faixas{display:grid;gap:10px;margin-top:10px}
+.faixa{display:grid;gap:10px;padding:12px;border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1px #d7ddd0;transition:box-shadow .15s}
+.faixa-err{box-shadow:inset 0 0 0 1.5px #c9473f}
+.faixa-qtd{width:100%;height:48px;border:0;border-radius:12px;box-shadow:inset 0 0 0 1px transparent;background:#f3f5ec;font-size:16px;font-weight:600;text-align:center;color:var(--deep);outline:none;padding:0 14px;font-variant-numeric:tabular-nums;transition:.15s}
+.faixa-qtd:focus{background:#fff;box-shadow:inset 0 0 0 1.5px var(--green)}
+.faixa-qtd.err{background:#fff;box-shadow:inset 0 0 0 1.5px #c9473f}
+.faixa-qtd::placeholder{color:#8b978f;font-weight:400}
+/* A lista de cores dentro da faixa nao precisa da margem de topo: o gap da .faixa cuida. */
+.faixa .impr{margin-top:0}
+
+/* Seletor de CORES DE IMPRESSAO por faixa (SeletorCoresImpressao): rotulo + LISTA
+   de opcoes selecionaveis (radios num radiogroup) com barra de ROLAGEM quando passam
+   da altura. Trocou o antigo dropdown, que confundia. Na PDP aparece dentro do bloco
+   da faixa; na lista do /orcamento usa a variante compacta (.impr-sm). Herda a paleta
+   (fundo #f3f5ec, acento verde quando escolhido). */
 .impr{margin-top:12px;display:grid;gap:8px}
 .impr-lbl{font-size:13px;font-weight:600;color:var(--ink)}
 .impr-lbl span{font-weight:400;color:var(--muted)}
-.impr-select-wrap{position:relative}
-.impr-select{appearance:none;-webkit-appearance:none;-moz-appearance:none;width:100%;height:44px;padding:0 42px 0 14px;border-radius:12px;background:#f3f5ec;color:var(--deep);font-size:14px;font-weight:600;box-shadow:inset 0 0 0 1px transparent;cursor:pointer;transition:.15s}
-.impr-select:hover{box-shadow:inset 0 0 0 1.5px var(--sage)}
-.impr-select:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px var(--green)}
-.impr-select.on{background:#fff;box-shadow:inset 0 0 0 1.5px var(--green)}
-.impr-err .impr-select{box-shadow:inset 0 0 0 1.5px #c9473f}
-.impr-err .impr-select.on{box-shadow:inset 0 0 0 1.5px var(--green)}
-/* Seta do dropdown (chevron CSS), nao captura o clique. */
-.impr-select-wrap::after{content:"";position:absolute;right:17px;top:50%;width:8px;height:8px;border-right:2px solid var(--deep);border-bottom:2px solid var(--deep);transform:translateY(-70%) rotate(45deg);pointer-events:none}
+.impr-list{display:flex;flex-direction:column;gap:4px;max-height:184px;overflow-y:auto;padding:6px;border-radius:12px;background:#f3f5ec;box-shadow:inset 0 0 0 1px transparent;overscroll-behavior:contain}
+.impr-err .impr-list{box-shadow:inset 0 0 0 1.5px #c9473f}
+/* Opcao da lista: bolinha (radio custom via ::before) + rotulo. Selecionada = verde. */
+.impr-opt{position:relative;display:flex;align-items:center;gap:10px;min-height:38px;padding:0 12px;border-radius:9px;font-size:14px;font-weight:600;color:var(--deep);background:transparent;cursor:pointer;box-shadow:inset 0 0 0 1px transparent;transition:.12s}
+.impr-opt::before{content:"";flex:0 0 auto;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--sage);transition:.12s}
+.impr-opt:hover{background:#fff;box-shadow:inset 0 0 0 1px var(--sage)}
+.impr-opt.on{background:#fff;box-shadow:inset 0 0 0 1.5px var(--green)}
+.impr-opt.on::before{box-shadow:inset 0 0 0 5px var(--green)}
+.impr-opt:has(.impr-radio:focus-visible){box-shadow:inset 0 0 0 1.5px var(--green)}
+/* Radio nativo escondido visualmente, mas focavel e acessivel (leitor de tela, setas). */
+.impr-radio{position:absolute;width:1px;height:1px;opacity:0;margin:0;pointer-events:none}
 .impr-warn{color:#9a4b00;font-size:12.5px}
 /* Variante compacta na lista do orcamento. */
 .impr-sm{margin-top:10px;gap:6px}
 .impr-sm .impr-lbl{font-size:12px}
-.impr-sm .impr-select{height:38px;font-size:13px}
-.imprlist{display:grid;gap:6px;margin-top:8px}
+.impr-sm .impr-list{max-height:150px}
+.impr-sm .impr-opt{min-height:32px;font-size:13px}
+.imprlist{display:grid;gap:10px;margin-top:8px}
 
 /* Carrossel: video como SLIDE do palco (sem modal). 16:9 centrado no .stage. */
 .stage.vid{cursor:default}
@@ -954,6 +971,8 @@ h2.h{font-size:24px;letter-spacing:-.02em;font-weight:600;margin:0 0 16px}
 @media(max-width:760px){
  .oi .qtys{grid-template-columns:repeat(3,minmax(0,64px));gap:6px}
  .oi .qtys input{height:40px}
- /* Cores de impressao no mobile: o dropdown (.impr-select) ja e full-width e abre o
-    picker nativo do sistema, entao nao precisa de override de layout aqui. */
+ /* Faixas no mobile: empilham igual ao desktop (grid full-width). A lista de cores
+    tem max-height + rolagem, entao nao estoura a tela mesmo com muitas opcoes. */
+ .faixa{padding:10px}
+ .impr-list{max-height:168px}
 }
