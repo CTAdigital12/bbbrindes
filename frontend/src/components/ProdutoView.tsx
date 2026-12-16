@@ -221,11 +221,12 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   const [qtdsStr, setQtdsStr] = useState<string[]>([fmt(minQtd), "", ""]);
   const [erroQtd, setErroQtd] = useState<boolean[]>([false, false, false]);
   // Escolha de cores de impressao POR FAIXA (slot 0..2), alinhada aos campos de
-  // quantidade. null = ainda nao escolhido. As 3 faixas ficam VISIVEIS AO MESMO
-  // TEMPO (sem revelacao progressiva): cada faixa com quantidade mostra sua lista
-  // de cores logo abaixo do campo. `erroCor` marca a faixa com quantidade que
-  // ficou sem escolha ao tentar adicionar.
+  // quantidade. null = ainda nao escolhido. `faixaAtiva` controla a REVELACAO
+  // PROGRESSIVA: so o seletor da faixa focada aparece por vez (a escolha de cada
+  // faixa persiste mesmo quando o seletor some). `erroCor` marca a faixa com
+  // quantidade que ficou sem escolha ao tentar adicionar.
   const [coresImpr, setCoresImpr] = useState<(number | null)[]>([null, null, null]);
+  const [faixaAtiva, setFaixaAtiva] = useState<number | null>(null);
   const [erroCor, setErroCor] = useState<boolean[]>([false, false, false]);
   const [sbOn, setSbOn] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
@@ -359,6 +360,9 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     setQtdsStr((a) => a.map((x, i) => (i === slot ? v.replace(/\D/g, "") : x)));
   }
   function aoFocarSlot(slot: number) {
+    // Revelacao progressiva: focar uma faixa torna-a a ativa (mostra o seletor de
+    // cores de impressao dela e esconde o das outras).
+    setFaixaAtiva(slot);
     // Tira a formatacao enquanto edita (so digitos).
     setQtdsStr((a) => a.map((x, i) => (i === slot ? x.replace(/\D/g, "") : x)));
   }
@@ -402,6 +406,7 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
       if (errosCor.some(Boolean)) {
         setErroCor(errosCor);
         const primeiro = errosCor.findIndex(Boolean);
+        setFaixaAtiva(primeiro);
         qinRefs.current[primeiro]?.focus();
         toast("Escolha o número de cores de impressão de cada faixa");
         return;
@@ -678,83 +683,52 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
               </div>
             )}
 
-            {/* Quantidade: 3 campos (1 obrigatorio + 2 opcionais), cada >= minimo.
-                Quando o produto tem impressao, cada campo vira um BLOCO com borda
-                cinza fina juntando quantidade + cores de impressao (um bloco visual
-                unico por faixa), e as 3 faixas ficam visiveis ao mesmo tempo. */}
+            {/* Quantidade: 3 campos (1 obrigatorio + 2 opcionais), cada >= minimo. */}
             <div>
               <div className="lbl">
                 Quantidade <span>mínimo {fmt(minQtd)} unidades</span>
               </div>
-
-              {temImpressao ? (
-                <div className="faixas">
-                  {[0, 1, 2].map((slot) => (
-                    <div
-                      className={`faixa${erroQtd[slot] || erroCor[slot] ? " faixa-err" : ""}`}
-                      key={slot}
-                    >
-                      <input
-                        ref={(el) => {
-                          qinRefs.current[slot] = el;
-                        }}
-                        className={`faixa-qtd${erroQtd[slot] ? " err" : ""}`}
-                        inputMode="numeric"
-                        value={qtdsStr[slot]}
-                        placeholder={slot === 0 ? fmt(minQtd) : "Quantidade (opcional)"}
-                        onChange={(e) => setSlotDigitos(slot, e.target.value)}
-                        onFocus={() => aoFocarSlot(slot)}
-                        onBlur={() => aoSairSlot(slot)}
-                        aria-label={
-                          slot === 0
-                            ? "Quantidade (obrigatória)"
-                            : `Quantidade opcional ${slot + 1}`
-                        }
-                      />
-                      {/* Lista de cores de impressao da faixa: so com quantidade
-                          preenchida (a 1a e obrigatoria). Um produto so com Cromia
-                          (coresMax 0 + temCromia) tambem renderiza. */}
-                      {qtdsNum[slot] > 0 && (
-                        <SeletorCoresImpressao
-                          max={coresMax}
-                          valor={coresImpr[slot]}
-                          onEscolher={(n) => escolherCoresImpr(slot, n)}
-                          qtd={qtdsNum[slot]}
-                          erro={erroCor[slot]}
-                          idGrupo={`impr-pdp-${slot}`}
-                          temCromia={temCromia}
-                        />
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="qtys">
-                  {[0, 1, 2].map((slot) => (
-                    <input
-                      key={slot}
-                      ref={(el) => {
-                        qinRefs.current[slot] = el;
-                      }}
-                      className={erroQtd[slot] ? "err" : undefined}
-                      inputMode="numeric"
-                      value={qtdsStr[slot]}
-                      placeholder={slot === 0 ? fmt(minQtd) : "Opcional"}
-                      onChange={(e) => setSlotDigitos(slot, e.target.value)}
-                      onFocus={() => aoFocarSlot(slot)}
-                      onBlur={() => aoSairSlot(slot)}
-                      aria-label={
-                        slot === 0 ? "Quantidade (obrigatória)" : `Quantidade opcional ${slot + 1}`
-                      }
-                    />
-                  ))}
-                </div>
-              )}
-
+              <div className="qtys">
+                {[0, 1, 2].map((slot) => (
+                  <input
+                    key={slot}
+                    ref={(el) => {
+                      qinRefs.current[slot] = el;
+                    }}
+                    className={erroQtd[slot] ? "err" : undefined}
+                    inputMode="numeric"
+                    value={qtdsStr[slot]}
+                    placeholder={slot === 0 ? fmt(minQtd) : "Opcional"}
+                    onChange={(e) => setSlotDigitos(slot, e.target.value)}
+                    onFocus={() => aoFocarSlot(slot)}
+                    onBlur={() => aoSairSlot(slot)}
+                    aria-label={
+                      slot === 0 ? "Quantidade (obrigatória)" : `Quantidade opcional ${slot + 1}`
+                    }
+                  />
+                ))}
+              </div>
               <div className={`warn${abaixoDoMinimo ? " on" : ""}`} id="qw">
                 O pedido mínimo é de {fmt(minQtd)} unidades. Para volumes menores, fale com o
                 especialista.
               </div>
+
+              {/* Cores de impressao da logo, POR FAIXA, com revelacao progressiva:
+                  so o seletor da faixa ativa (focada) aparece; a escolha de cada
+                  faixa persiste. So renderiza quando o produto aceita impressao
+                  (numero de cores OU Cromia) e a faixa ativa tem quantidade. Um
+                  produto so com Cromia (coresMax 0 + temCromia) tambem renderiza. */}
+              {temImpressao && faixaAtiva !== null && qtdsNum[faixaAtiva] > 0 && (
+                <SeletorCoresImpressao
+                  max={coresMax}
+                  valor={coresImpr[faixaAtiva]}
+                  onEscolher={(n) => escolherCoresImpr(faixaAtiva, n)}
+                  qtd={qtdsNum[faixaAtiva]}
+                  erro={erroCor[faixaAtiva]}
+                  idGrupo="impr-pdp"
+                  temCromia={temCromia}
+                />
+              )}
             </div>
 
             <div className="buy" id="buyrow" ref={buyRef}>

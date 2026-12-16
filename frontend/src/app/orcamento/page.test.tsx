@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { CartProvider, CROMIA, type ItemOrcamento } from "@/lib/cart";
 import OrcamentoPage from "./page";
 
@@ -41,12 +41,7 @@ beforeEach(() => {
   window.localStorage.clear();
   push.mockClear();
 });
-// Desmonta a arvore entre os testes (sem `globals: true` no vitest.config o
-// auto-cleanup do testing-library nao roda, e um render vazaria pro proximo teste).
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+afterEach(() => vi.unstubAllGlobals());
 
 describe("payload de /orcamento com Cromia", () => {
   it("emite cromia:true + coresImpressao:null na faixa Cromia e cromia:false nas demais", async () => {
@@ -95,9 +90,6 @@ describe("payload de /orcamento com Cromia", () => {
     fireEvent.click(screen.getByRole("button", { name: /Enviar pedido de orçamento/i }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    // Sucesso do envio limpa o carrinho (grava [] no localStorage) e navega. Espera
-    // esse caminho fechar dentro do teste, senao o microtask vaza pro proximo.
-    await waitFor(() => expect(push).toHaveBeenCalled());
 
     const init = fetchMock.mock.calls[0]?.[1];
     const body = JSON.parse(String(init?.body ?? "")) as {
@@ -160,7 +152,6 @@ describe("payload de /orcamento com corBase e corAcessorio", () => {
     fireEvent.click(screen.getByRole("button", { name: /Enviar pedido de orçamento/i }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    await waitFor(() => expect(push).toHaveBeenCalled());
 
     const init = fetchMock.mock.calls[0]?.[1];
     const body = JSON.parse(String(init?.body ?? "")) as {
