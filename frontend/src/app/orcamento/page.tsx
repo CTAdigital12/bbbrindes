@@ -248,6 +248,9 @@ export default function OrcamentoPage() {
               // opcional preenchida precisam ser >= minItem.
               const q0 = it.qtds[0] ?? 0;
               const abaixo = q0 < minItem || it.qtds.slice(1).some((n) => n > 0 && n < minItem);
+              // Produto com impressao configuravel (numero de cores OU Cromia): define
+              // se cada faixa ganha, ao lado do campo de quantidade, o dropdown de cores.
+              const temImpr = (it.coresImpressaoMax ?? 0) >= 1 || !!it.temCromia;
               return (
                 <div
                   className="oi"
@@ -268,8 +271,19 @@ export default function OrcamentoPage() {
                       />
                     )}
                   </Link>
-                  <div>
-                    <b>{it.nome}</b>
+                  <div className="oi-main">
+                    <div className="oi-head">
+                      <b>{it.nome}</b>
+                      <button
+                        type="button"
+                        className="oi-remover"
+                        onClick={() => remover(k)}
+                        aria-label={`Remover ${it.nome}`}
+                      >
+                        <Icon name="trash" />
+                        Remover
+                      </button>
+                    </div>
                     <small>
                       {it.codigoSite ? `Cód. ${it.codigoSite} · ` : ""}
                       {cores ? `${cores} · ` : ""}personalização na proposta
@@ -279,62 +293,57 @@ export default function OrcamentoPage() {
                         Cada quantidade deve ser no mínimo {fmt(minItem)} unidades.
                       </div>
                     )}
-                    {/* Cores de impressao por faixa: so quando o produto aceita
-                        impressao (numero de cores OU Cromia). Mostra a escolha de cada
-                        faixa e permite ajustar; faixa sem escolha fica marcada e trava
-                        o envio (validarCores). */}
-                    {((it.coresImpressaoMax ?? 0) >= 1 || it.temCromia) && (
-                      <div className="imprlist">
-                        {it.qtds.map((q, slot) =>
-                          q > 0 ? (
-                            <SeletorCoresImpressao
-                              key={slot}
-                              max={it.coresImpressaoMax ?? 0}
-                              valor={coresImprEfetiva(it, slot)}
-                              onEscolher={(n) => escolherCores(k, slot, n)}
-                              qtd={q}
-                              erro={!!errosCores[`${k}-${slot}`]}
-                              compacto
-                              idGrupo={`impr-${k}-${slot}`}
-                              temCromia={it.temCromia}
+                    {/* Faixas pareadas (estilo Mercado Livre): cada linha tem o campo de
+                        quantidade e, alinhado ao lado, o dropdown de cores de impressao
+                        daquela faixa. As faixas ficam empilhadas na vertical. O dropdown
+                        so aparece quando a faixa tem quantidade E o produto aceita
+                        impressao (numero de cores OU Cromia); faixa sem escolha fica
+                        marcada e trava o envio (validarCores). */}
+                    <div className={`oi-faixas${temImpr ? " com-cores" : ""}`}>
+                      {temImpr && (
+                        <div className="oi-faixas-head" aria-hidden="true">
+                          <span>Quantidade</span>
+                          <span>Cores de impressão</span>
+                        </div>
+                      )}
+                      {[0, 1, 2].map((slot) => {
+                        const q = it.qtds[slot] ?? 0;
+                        return (
+                          <div className="oi-faixa" key={slot}>
+                            <input
+                              inputMode="numeric"
+                              value={it.qtds[slot] ? it.qtds[slot] : ""}
+                              placeholder={slot === 0 ? fmt(minItem) : "Opcional"}
+                              onChange={(e) =>
+                                alterarQuantidade(
+                                  k,
+                                  slot,
+                                  parseInt(e.target.value.replace(/\D/g, ""), 10) || 0,
+                                )
+                              }
+                              aria-label={
+                                slot === 0
+                                  ? `${it.nome}: quantidade obrigatória`
+                                  : `${it.nome}: quantidade opcional ${slot + 1}`
+                              }
                             />
-                          ) : null,
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  <div className="r">
-                    <div className="qtys">
-                      {[0, 1, 2].map((slot) => (
-                        <input
-                          key={slot}
-                          inputMode="numeric"
-                          value={it.qtds[slot] ? it.qtds[slot] : ""}
-                          placeholder={slot === 0 ? fmt(minItem) : "Opcional"}
-                          onChange={(e) =>
-                            alterarQuantidade(
-                              k,
-                              slot,
-                              parseInt(e.target.value.replace(/\D/g, ""), 10) || 0,
-                            )
-                          }
-                          aria-label={
-                            slot === 0
-                              ? `${it.nome}: quantidade obrigatória`
-                              : `${it.nome}: quantidade opcional ${slot + 1}`
-                          }
-                        />
-                      ))}
+                            {temImpr && q > 0 && (
+                              <SeletorCoresImpressao
+                                max={it.coresImpressaoMax ?? 0}
+                                valor={coresImprEfetiva(it, slot)}
+                                onEscolher={(n) => escolherCores(k, slot, n)}
+                                qtd={q}
+                                erro={!!errosCores[`${k}-${slot}`]}
+                                compacto
+                                semRotulo
+                                idGrupo={`impr-${k}-${slot}`}
+                                temCromia={it.temCromia}
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
-                    <button
-                      type="button"
-                      className="link"
-                      onClick={() => remover(k)}
-                      style={{ fontSize: 13, color: "var(--muted)" }}
-                    >
-                      <Icon name="trash" />
-                      Remover
-                    </button>
                   </div>
                 </div>
               );
@@ -398,30 +407,28 @@ export default function OrcamentoPage() {
             erro={erros.empresa}
             onChange={(v) => setCampo("empresa", v)}
           />
-          <div className="row2">
-            <Campo
-              id="f-email"
-              label="E-mail corporativo"
-              tipo="email"
-              autoComplete="email"
-              maxLength={120}
-              valor={form.email}
-              erro={erros.email}
-              onChange={(v) => setCampo("email", v)}
-            />
-            <Campo
-              id="f-tel"
-              label="WhatsApp"
-              inputMode="tel"
-              autoComplete="tel"
-              placeholder="(00) 00000-0000"
-              maxLength={15}
-              mask={mascaraTelefone}
-              valor={form.telefone}
-              erro={erros.telefone}
-              onChange={(v) => setCampo("telefone", v)}
-            />
-          </div>
+          <Campo
+            id="f-email"
+            label="E-mail corporativo"
+            tipo="email"
+            autoComplete="email"
+            maxLength={120}
+            valor={form.email}
+            erro={erros.email}
+            onChange={(v) => setCampo("email", v)}
+          />
+          <Campo
+            id="f-tel"
+            label="WhatsApp"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="(00) 00000-0000"
+            maxLength={15}
+            mask={mascaraTelefone}
+            valor={form.telefone}
+            erro={erros.telefone}
+            onChange={(v) => setCampo("telefone", v)}
+          />
 
           <label
             style={{

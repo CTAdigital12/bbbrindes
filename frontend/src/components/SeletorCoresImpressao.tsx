@@ -17,7 +17,7 @@ import { CROMIA } from "@/lib/cart";
 
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 
-function rotuloOpcao(n: number): string {
+export function rotuloOpcao(n: number): string {
   if (n === CROMIA) return "Cromia";
   if (n === 0) return "Sem impressão";
   return `${n} ${n === 1 ? "cor" : "cores"}`;
@@ -30,6 +30,7 @@ export default function SeletorCoresImpressao({
   qtd,
   erro,
   compacto,
+  semRotulo,
   idGrupo,
   temCromia,
 }: {
@@ -42,6 +43,10 @@ export default function SeletorCoresImpressao({
   erro?: boolean;
   // Versao compacta (lista do /orcamento): rotulo e dropdown menores.
   compacto?: boolean;
+  // Esconde o <label> interno (ex.: no carrinho, onde a faixa ja tem cabecalho de
+  // coluna e o dropdown fica pareado com o campo de quantidade). O select mantem a
+  // acessibilidade via aria-label. Default false: mostra o label como sempre.
+  semRotulo?: boolean;
   // Base do id para o aria-labelledby (acessibilidade do dropdown).
   idGrupo?: string;
   // Produto aceita Cromia: adiciona a opcao "Cromia" (valor CROMIA) depois do max.
@@ -56,21 +61,30 @@ export default function SeletorCoresImpressao({
   if (temCromia) opcoes.push(CROMIA);
   const rotuloId = idGrupo ? `${idGrupo}-lbl` : undefined;
   const selectId = idGrupo ? `${idGrupo}-sel` : undefined;
+  // Texto do rotulo tambem como aria-label do select, para quando o <label> visivel
+  // fica escondido (semRotulo): o dropdown continua nomeado para leitores de tela.
+  const rotuloTexto =
+    typeof qtd === "number" && qtd > 0
+      ? `Cores de impressão para ${fmt(qtd)} unidades`
+      : "Cores de impressão";
   return (
     <div className={`impr${compacto ? " impr-sm" : ""}${erro ? " impr-err" : ""}`}>
-      <label className="impr-lbl" id={rotuloId} htmlFor={selectId}>
-        Cores de impressão
-        {typeof qtd === "number" && qtd > 0 ? (
-          <span> para {fmt(qtd)} unidades</span>
-        ) : null}
-      </label>
+      {!semRotulo && (
+        <label className="impr-lbl" id={rotuloId} htmlFor={selectId}>
+          Cores de impressão
+          {typeof qtd === "number" && qtd > 0 ? (
+            <span> para {fmt(qtd)} unidades</span>
+          ) : null}
+        </label>
+      )}
       <div className="impr-select-wrap">
         <select
           id={selectId}
           className={`impr-select${valor !== null ? " on" : ""}`}
           value={valor === null ? "" : String(valor)}
           onChange={(e) => onEscolher(Number(e.target.value))}
-          aria-labelledby={rotuloId}
+          aria-labelledby={semRotulo ? undefined : rotuloId}
+          aria-label={semRotulo ? rotuloTexto : undefined}
           aria-invalid={erro ? true : undefined}
         >
           <option value="" disabled>

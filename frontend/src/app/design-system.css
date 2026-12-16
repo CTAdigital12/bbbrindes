@@ -610,12 +610,16 @@ h2.h{font-size:24px;letter-spacing:-.02em;font-weight:600;margin:0 0 16px}
 /* orçamento */
 .orc{display:grid;grid-template-columns:1fr 400px;gap:28px;margin-top:20px;align-items:start}
 .orc .list{background:#fff;border-radius:var(--r);padding:8px 22px;box-shadow:var(--sh-1)}
-.oi{display:grid;grid-template-columns:96px 1fr auto;gap:18px;align-items:center;padding:18px 0;border-bottom:1px solid var(--line)}
+.oi{display:grid;grid-template-columns:96px 1fr;gap:18px;align-items:start;padding:18px 0;border-bottom:1px solid var(--line)}
 .oi:last-child{border:0}
 .oi img{width:96px;height:96px;object-fit:contain;background:var(--g-card);border-radius:16px;padding:8px}
 .oi b{font-size:15.5px;font-weight:600;display:block}
 .oi small{color:var(--muted);font-size:13px}
-.oi .r{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+/* Coluna principal do item do carrinho: nome + Remover no topo, depois as faixas. */
+.oi-main{display:grid;gap:8px;min-width:0}
+.oi-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.oi-remover{flex:none;display:inline-flex;align-items:center;gap:5px;background:none;border:0;padding:0;font-size:13px;color:var(--muted);cursor:pointer;transition:color .15s}
+.oi-remover:hover{color:#c9473f}
 .oi .step{height:42px}
 .oi .step button{width:32px;height:32px}
 .oi .step input{width:70px;font-size:14.5px}
@@ -747,7 +751,6 @@ h2.h{font-size:24px;letter-spacing:-.02em;font-weight:600;margin:0 0 16px}
   .form{position:static}
   .oi{grid-template-columns:72px 1fr;}
   .oi img{width:72px;height:72px}
-  .oi .r{grid-column:1/-1;flex-direction:row;justify-content:space-between;align-items:center}
   .split{grid-template-columns:1fr}
   .modal{grid-template-columns:1fr}
   .modal .mph{min-height:240px}
@@ -916,7 +919,25 @@ h2.h{font-size:24px;letter-spacing:-.02em;font-weight:600;margin:0 0 16px}
 .impr-sm{margin-top:10px;gap:6px}
 .impr-sm .impr-lbl{font-size:12px}
 .impr-sm .impr-select{height:38px;font-size:13px}
-.imprlist{display:grid;gap:6px;margin-top:8px}
+/* Resumo da escolha (apos escolher, o dropdown colapsa e vira SO este texto, nao
+   interativo). Linha discreta. Para trocar, o usuario foca de novo o campo de
+   quantidade da faixa. Reusa a paleta dos campos. */
+.impr-chosen{margin-top:10px;font-size:13px;color:var(--muted)}
+.impr-chosen-txt b{color:var(--deep);font-weight:600}
+/* Carrinho (/orcamento): faixas pareadas, estilo Mercado Livre. Cada linha
+   (.oi-faixa) tem o campo de quantidade e, alinhado ao lado, o dropdown de cores de
+   impressao, meio a meio (as duas colunas dividem a largura). O cabecalho (.oi-faixas-head) rotula as duas
+   colunas uma vez so. Input e select tem a MESMA altura (42px) para baterem na linha. */
+.oi-faixas{display:grid;gap:8px;margin-top:4px}
+.oi-faixas-head{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:11.5px;font-weight:600;color:var(--muted)}
+.oi-faixa{display:grid;grid-template-columns:96px;gap:10px;align-items:center}
+.oi-faixas.com-cores .oi-faixa{grid-template-columns:1fr 1fr}
+.oi-faixa > input{height:42px;border:0;border-radius:12px;box-shadow:inset 0 0 0 1px transparent;background:#f3f5ec;font-size:14.5px;font-weight:600;text-align:center;color:var(--deep);outline:none;padding:0 10px;font-variant-numeric:tabular-nums;transition:.15s}
+.oi-faixa > input:focus{background:#fff;box-shadow:inset 0 0 0 1.5px var(--green)}
+.oi-faixa > input::placeholder{color:#8b978f;font-weight:400}
+/* Dentro da faixa o dropdown ja vem pareado: sem margem e na mesma altura do input. */
+.oi-faixa .impr{margin-top:0}
+.oi-faixa .impr-sm .impr-select{height:42px;font-size:14px}
 
 /* Carrossel: video como SLIDE do palco (sem modal). 16:9 centrado no .stage. */
 .stage.vid{cursor:default}
@@ -947,13 +968,12 @@ h2.h{font-size:24px;letter-spacing:-.02em;font-weight:600;margin:0 0 16px}
 .thplay{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
 .thplay .ic{width:26px;height:26px;color:#fff;background:rgba(0,30,18,.55);border-radius:50%;padding:5px}
 
-/* Quantidades editaveis no item da pagina de orcamento: 3 campos compactos. */
-.oi .qtys{grid-template-columns:repeat(3,minmax(0,72px));margin-top:0}
-.oi .qtys input{height:42px;font-size:14.5px}
-
 @media(max-width:760px){
- .oi .qtys{grid-template-columns:repeat(3,minmax(0,64px));gap:6px}
- .oi .qtys input{height:40px}
- /* Cores de impressao no mobile: o dropdown (.impr-select) ja e full-width e abre o
-    picker nativo do sistema, entao nao precisa de override de layout aqui. */
+ /* Faixas do carrinho no mobile: ja sao verticais (uma por linha). O campo de
+    quantidade encolhe um pouco e o dropdown (.impr-select) segue full-width, abrindo
+    o picker nativo do sistema. */
+ .oi-faixas-head{grid-template-columns:76px 1fr}
+ .oi-faixa{grid-template-columns:76px}
+ .oi-faixas.com-cores .oi-faixa{grid-template-columns:76px 1fr}
+ .oi-faixa > input{height:40px}
 }
