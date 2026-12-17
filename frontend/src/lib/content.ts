@@ -17,7 +17,7 @@ import type {
 } from "@/lib/types";
 import type { HeroSlide } from "@/data/home-joy";
 import { posts as postsMock } from "@/data/blog";
-import { cases as casesMock } from "@/data/cases";
+import { cases as casesMock, CASE_FOTOS } from "@/data/cases";
 import { materias as materiasMock } from "@/data/imprensa";
 import { banners as bannersMock, miniBanners as miniBannersMock } from "@/data/banners";
 import { categorias as categoriasMock } from "@/data/categorias";
@@ -40,6 +40,9 @@ type CaseDoc = {
   segmento?: string;
   resumo?: string;
   depoimento?: { texto?: string; autor?: string };
+  // Upload do painel (com depth: 1 vem como objeto com url). Tem precedencia
+  // sobre a foto estatica (CASE_FOTOS) quando o cliente sobe imagem no admin.
+  imagem?: UploadRef;
 };
 
 type MateriaDoc = {
@@ -74,8 +77,11 @@ export async function getPostBySlug(slug: string): Promise<Post | undefined> {
 
 export async function getCases(): Promise<Case[]> {
   try {
-    const docs = await payloadFind<CaseDoc>("cases");
-    if (docs.length === 0) return casesMock;
+    // depth: 1 traz a imagem do case (upload) como objeto com url (sem isso vem
+    // so o id). A foto do painel tem precedencia; CASE_FOTOS e o fallback estatico.
+    const docs = await payloadFind<CaseDoc>("cases", { depth: 1 });
+    if (docs.length === 0)
+      return casesMock.map((c) => (CASE_FOTOS[c.slug] ? { ...c, imagem: CASE_FOTOS[c.slug] } : c));
     return docs.map((d) => {
       const c: Case = {
         slug: d.slug,
@@ -87,6 +93,8 @@ export async function getCases(): Promise<Case[]> {
       if (d.depoimento?.texto) {
         c.depoimento = { texto: d.depoimento.texto, autor: d.depoimento.autor ?? "" };
       }
+      const foto = urlDeUpload(d.imagem ?? null) || CASE_FOTOS[d.slug];
+      if (foto) c.imagem = foto;
       return c;
     });
   } catch {
