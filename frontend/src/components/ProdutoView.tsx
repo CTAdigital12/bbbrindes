@@ -353,6 +353,30 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     irParaFoto(opc?.imagem);
   }
 
+  // Clique numa MINIATURA da galeria: alem de navegar o carrossel, conecta a foto
+  // a cor (mesmo comportamento da bolinha). Foto de cor base seleciona a cor base
+  // (a tampa espelha). Foto de uma combinacao (excecao de tampa) seleciona a cor
+  // base E a cor da tampa daquela combinacao. Foto que nao e de cor (galeria extra,
+  // ambientada, dimensoes, video) nao mexe na cor. Retorna true se casou com uma
+  // cor (nesse caso a selecao ja navegou o carrossel ate a foto certa).
+  function selecionarCorPelaFoto(src: string): boolean {
+    const base = baseCoresComFoto.find((c) => imgSrc(c.imagem) === src);
+    if (base) {
+      escolherCorBase(base.nome);
+      return true;
+    }
+    if (temAcessorio) {
+      const comb = combinacoes.find((cb) => imgSrc(cb.imagem) === src);
+      if (comb) {
+        setCorBaseNome(comb.corBase);
+        setCorAcessorioNome(comb.corAcessorio);
+        irParaFoto(comb.imagem);
+        return true;
+      }
+    }
+    return false;
+  }
+
   function setSlotDigitos(slot: number, v: string) {
     setQtdsStr((a) => a.map((x, i) => (i === slot ? v.replace(/\D/g, "") : x)));
   }
@@ -472,7 +496,10 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
                   key={`${s.tipo}-${i}`}
                   type="button"
                   className={i === slideIdx ? "on" : ""}
-                  onClick={() => setSlideIdx(i)}
+                  onClick={() => {
+                    if (s.tipo === "foto" && selecionarCorPelaFoto(s.src)) return;
+                    setSlideIdx(i);
+                  }}
                   aria-label={selo ? `${selo} (slide ${i + 1})` : `Imagem ${i + 1}`}
                 >
                   {thumbSrc ? (
