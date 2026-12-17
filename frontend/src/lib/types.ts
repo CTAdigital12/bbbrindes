@@ -183,6 +183,7 @@ export type Case = {
   segmento: string;
   titulo: string;
   resumo: string;
+  imagem?: string;
   depoimento?: { texto: string; autor: string };
 };
 

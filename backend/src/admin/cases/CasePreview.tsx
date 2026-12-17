@@ -1,12 +1,14 @@
 "use client"
+/* eslint-disable @next/next/no-img-element */
 import React from 'react'
 import { caseTags } from './cases-data'
 import type { CaseDraft } from './cases-model'
+import { photo } from '../friendly/model'
 // Previa fiel: o card de prova social como aparece na /cases e na home
-// (componente CasesHome / .case.case-text). Sem foto por case (decisao 27/10): o
-// topo e uma faixa de marca verde com o nome do cliente; depois segmento, titulo
-// e resumo. depoimento e tags ficam guardados mas hoje NAO aparecem no card, por
-// isso vao como nota ilustrativa abaixo.
+// (componente CasesHome / .case). Quando o case tem foto (campo Imagem), o topo
+// mostra a foto, igual o site; sem foto, cai na faixa de marca verde com o nome do
+// cliente. Depois: segmento, titulo e resumo. depoimento e tags ficam guardados mas
+// hoje NAO aparecem no card do site, por isso vao como nota ilustrativa abaixo.
 export function CasePreview({ caseItem }: { caseItem: CaseDraft }) {
   const cliente = caseItem.cliente.trim() || 'Cliente'
   const titulo = caseItem.titulo.trim() || 'Título do case'
@@ -14,10 +16,13 @@ export function CasePreview({ caseItem }: { caseItem: CaseDraft }) {
   const resumo = caseItem.resumo?.trim()
   const depo = caseItem.depoimento
   const tags = caseTags(caseItem)
+  const foto = photo(caseItem.imagem)
   return <div className="bb-cases-preview">
     <div className="bb-cases-preview-bar"><b>Prévia</b><span className="help">Ilustrativa. Confira o site após publicar.</span></div>
     <article className="bb-cases-card">
-      <div className="bb-cases-band"><span className="bb-cases-cli">{cliente}</span></div>
+      {foto?.url
+        ? <div className="bb-cases-band" style={{ padding: 0, overflow: 'hidden' }}><img src={foto.url} alt={`${cliente}: ${titulo}`} style={{ display: 'block', width: '100%', height: 150, objectFit: 'cover' }} /></div>
+        : <div className="bb-cases-band"><span className="bb-cases-cli">{cliente}</span></div>}
       <div className="bb-cases-bd">
         {segmento ? <small className="bb-cases-seg">{segmento}</small> : null}
         <h3 className="bb-cases-ttl">{titulo}</h3>

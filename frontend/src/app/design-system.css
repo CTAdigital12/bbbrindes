@@ -296,7 +296,7 @@ section.sec{padding:56px 0 8px}
 .cases-blog{display:flex;flex-direction:column;gap:18px}
 @media(min-width:761px){
   .cases-blog .case{display:grid;grid-template-columns:320px 1fr;align-items:stretch}
-  .cases-blog .case .ph-brand{aspect-ratio:auto;height:100%;min-height:180px}
+  .cases-blog .case .ph{aspect-ratio:auto;height:100%;min-height:180px}
   .cases-blog .case .bd{padding:26px 32px;display:flex;flex-direction:column;justify-content:center}
   .cases-blog .case h3{font-size:19px}
 }

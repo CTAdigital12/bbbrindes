@@ -162,3 +162,19 @@ export const cases: Case[] = [
       "Troféus e medalhas do circuito da Federação Baiana de Corrida de Aventura (FBCA), fabricados 100% com plástico reciclado da Linha Green Plasticaria.",
   },
 ];
+
+// Fotos dos cases (8 das 19, as que o cliente aprovou com imagem). Estaticas em
+// public/img/cases (webp otimizado 1000px). Mapeadas por slug, funcionam como
+// FALLBACK: a collection `cases` do Payload tem campo de imagem (upload), e o
+// painel tem precedencia sobre este estatico (ver getCases em lib/content.ts).
+// Case sem foto no painel e sem entrada aqui mantem a faixa de marca.
+export const CASE_FOTOS: Record<string, string> = {
+  "talheres-personalizados-para-campanha-de-natal": "/img/cases/case-01-coca-cola-utensilios.webp",
+  "mini-bowl-colecionavel-para-volta-as-aulas": "/img/cases/case-02-del-valle-lancheira.webp",
+  "estojo-personalizado": "/img/cases/case-03-porta-aparelho-ortodontico.webp",
+  "forma-de-gelo-personalizada": "/img/cases/case-04-forma-de-gelo.webp",
+  "porta-capsulas-para-o-e-commerce-oficial": "/img/cases/case-05-dolce-gusto-porta-capsulas.webp",
+  "replica-da-taca-personalizada": "/img/cases/case-06-stella-artois-taca.webp",
+  "bowl-coracao-personalizado": "/img/cases/case-07-bowls-coracao.webp",
+  "chaveiro-polvo-green-plasticaria": "/img/cases/case-08-chaveiro-polvo.webp",
+};
