@@ -377,10 +377,51 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     return false;
   }
 
+  // Trava sequencial das faixas de quantidade: a pessoa so pode informar a PROXIMA
+  // faixa depois de escolher as cores de impressao da faixa anterior que ja tem
+  // quantidade. "Sem impressao" (0) e "Cromia" contam como escolha e liberam. Sem
+  // impressao configuravel (!temImpressao) nada trava.
+  // faixaPendente: menor slot com quantidade valida (>= minimo) e ainda sem escolha
+  // de cor (coresImpr === null); -1 quando nao ha pendencia.
+  function faixaPendente(): number {
+    if (!temImpressao) return -1;
+    for (let s = 0; s < qtdsNum.length; s++) {
+      if (qtdsNum[s] >= minQtd && coresImpr[s] === null) return s;
+    }
+    return -1;
+  }
+  // Uma faixa esta bloqueada quando vem DEPOIS da faixa pendente.
+  function faixaBloqueada(slot: number): boolean {
+    const p = faixaPendente();
+    return p !== -1 && slot > p;
+  }
+  // Alerta reusando o padrao existente: toast + marca erroCor na faixa pendente
+  // (para o SeletorCoresImpressao dela acender o aviso inline).
+  function alertarFaixaAnterior() {
+    const p = faixaPendente();
+    toast(
+      "Escolha as cores de impressão da faixa anterior antes de informar a próxima quantidade",
+    );
+    if (p !== -1) setErroCor((a) => a.map((x, i) => (i === p ? true : x)));
+  }
+
   function setSlotDigitos(slot: number, v: string) {
+    // Faixa travada: nao altera a quantidade e avisa para escolher as cores da anterior.
+    if (faixaBloqueada(slot)) {
+      alertarFaixaAnterior();
+      return;
+    }
     setQtdsStr((a) => a.map((x, i) => (i === slot ? v.replace(/\D/g, "") : x)));
   }
   function aoFocarSlot(slot: number) {
+    // Faixa travada: devolve o foco para a faixa pendente e avisa (o input nao usa
+    // `disabled`, entao o foco dispara aqui e o alerta aparece).
+    if (faixaBloqueada(slot)) {
+      const p = faixaPendente();
+      alertarFaixaAnterior();
+      if (p !== -1) qinRefs.current[p]?.focus();
+      return;
+    }
     // Ao focar o campo, edita so com digitos (tira a formatacao de milhar).
     setQtdsStr((a) => a.map((x, i) => (i === slot ? x.replace(/\D/g, "") : x)));
   }
@@ -703,68 +744,72 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
               </div>
             )}
 
-            {/* Quantidade: 3 campos (1 obrigatorio + 2 opcionais), cada >= minimo. */}
+            {/* Quantidade: 3 campos (1 obrigatorio + 2 opcionais), cada >= minimo.
+                Quando o produto tem impressao configuravel, cada campo vira um PAR
+                com o seu dropdown de cores de impressao logo abaixo, os dois dentro
+                de uma moldura cinza bem clara (.qty-col na grade .qtys.qtys-par) para
+                deixar claro que quantidade + numero de cores daquela quantidade andam
+                juntos. O dropdown da faixa so aparece quando ela tem quantidade
+                (revelacao progressiva); ate la a coluna mostra so o campo. Sem
+                impressao configuravel os campos seguem soltos (sem moldura e sem
+                dropdown), exatamente como antes. */}
             <div>
               <div className="lbl">
                 Quantidade <span>mínimo {fmt(minQtd)} unidades</span>
               </div>
-              <div className="qtys">
-                {[0, 1, 2].map((slot) => (
-                  <input
-                    key={slot}
-                    ref={(el) => {
-                      qinRefs.current[slot] = el;
-                    }}
-                    className={erroQtd[slot] ? "err" : undefined}
-                    inputMode="numeric"
-                    value={qtdsStr[slot]}
-                    placeholder={slot === 0 ? fmt(minQtd) : "Opcional"}
-                    onChange={(e) => setSlotDigitos(slot, e.target.value)}
-                    onFocus={() => aoFocarSlot(slot)}
-                    onBlur={() => aoSairSlot(slot)}
-                    aria-label={
-                      slot === 0 ? "Quantidade (obrigatória)" : `Quantidade opcional ${slot + 1}`
-                    }
-                  />
-                ))}
+              <div className={`qtys${temImpressao ? " qtys-par" : ""}`}>
+                {[0, 1, 2].map((slot) => {
+                  const bloqueada = faixaBloqueada(slot);
+                  return (
+                    <div className="qty-col" key={slot}>
+                      <input
+                        ref={(el) => {
+                          qinRefs.current[slot] = el;
+                        }}
+                        className={
+                          [erroQtd[slot] ? "err" : "", bloqueada ? "lock" : ""]
+                            .filter(Boolean)
+                            .join(" ") || undefined
+                        }
+                        inputMode="numeric"
+                        value={qtdsStr[slot]}
+                        placeholder={slot === 0 ? fmt(minQtd) : "Opcional"}
+                        onChange={(e) => setSlotDigitos(slot, e.target.value)}
+                        onFocus={() => aoFocarSlot(slot)}
+                        onBlur={() => aoSairSlot(slot)}
+                        aria-disabled={bloqueada || undefined}
+                        aria-label={
+                          slot === 0
+                            ? "Quantidade (obrigatória)"
+                            : `Quantidade opcional ${slot + 1}`
+                        }
+                      />
+                      {temImpressao && qtdsNum[slot] > 0 && (
+                        <>
+                          <span className="qty-col-cap" aria-hidden="true">
+                            Cores de impressão
+                          </span>
+                          <SeletorCoresImpressao
+                            max={coresMax}
+                            valor={coresImpr[slot]}
+                            onEscolher={(n) => escolherCoresImpr(slot, n)}
+                            qtd={qtdsNum[slot]}
+                            erro={erroCor[slot]}
+                            compacto
+                            semRotulo
+                            idGrupo={`impr-pdp-${slot}`}
+                            temCromia={temCromia}
+                          />
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               <div className={`warn${abaixoDoMinimo ? " on" : ""}`} id="qw">
                 O pedido mínimo é de {fmt(minQtd)} unidades. Para volumes menores, fale com o
                 especialista.
               </div>
-
-              {/* Cores de impressao da logo, POR FAIXA: cada campo de quantidade
-                  tem logo abaixo o seu proprio dropdown de cores, alinhado na mesma
-                  grade de 3 colunas dos campos. O dropdown de uma faixa so aparece
-                  quando ela tem quantidade; faixa sem quantidade fica com a celula
-                  vazia (preserva o alinhamento). So renderiza quando o produto aceita
-                  impressao (numero de cores OU Cromia); produto so com Cromia
-                  (coresMax 0 + temCromia) tambem renderiza. */}
-              {temImpressao && qtdsNum.some((n) => n > 0) && (
-                <div className="pdp-cores">
-                  <div className="pdp-cores-lbl">Cores de impressão</div>
-                  <div className="pdp-cores-row">
-                    {[0, 1, 2].map((slot) =>
-                      qtdsNum[slot] > 0 ? (
-                        <SeletorCoresImpressao
-                          key={slot}
-                          max={coresMax}
-                          valor={coresImpr[slot]}
-                          onEscolher={(n) => escolherCoresImpr(slot, n)}
-                          qtd={qtdsNum[slot]}
-                          erro={erroCor[slot]}
-                          compacto
-                          semRotulo
-                          idGrupo={`impr-pdp-${slot}`}
-                          temCromia={temCromia}
-                        />
-                      ) : (
-                        <div className="pdp-cores-cell" key={slot} aria-hidden="true" />
-                      ),
-                    )}
-                  </div>
-                </div>
-              )}
             </div>
 
             <div className="buy" id="buyrow" ref={buyRef}>

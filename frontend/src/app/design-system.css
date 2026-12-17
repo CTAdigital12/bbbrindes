@@ -892,16 +892,25 @@ h2.h{font-size:24px;letter-spacing:-.02em;font-weight:600;margin:0 0 16px}
 .qtys input:focus{background:#fff;box-shadow:inset 0 0 0 1.5px var(--green)}
 .qtys input.err{background:#fff;box-shadow:inset 0 0 0 1.5px #c9473f}
 .qtys input::placeholder{color:#8b978f;font-weight:400}
+/* Faixa travada ate escolher as cores da faixa anterior. Nao usa `disabled` (o
+   campo precisa continuar focavel para disparar o alerta ao clicar/focar): so a
+   aparencia fica apagada, com cursor bloqueado. */
+.qtys input.lock{color:#9aa39b;cursor:not-allowed;background:#eef1e6;box-shadow:inset 0 0 0 1px rgba(0,0,0,.05)}
+.qtys input.lock::placeholder{color:#b4bcb2}
 
-/* PDP: cada faixa de quantidade tem, logo abaixo, o seu dropdown de cores de
-   impressao, alinhado na mesma grade de 3 colunas dos campos de quantidade
-   (.qtys e .pdp-cores-row usam o mesmo repeat(3,1fr) + gap). Faixa sem quantidade
-   fica com a celula vazia, so para preservar o alinhamento. */
-.pdp-cores{margin-top:10px}
-.pdp-cores-lbl{font-size:13px;font-weight:600;color:var(--deep);margin-bottom:6px}
-.pdp-cores-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-items:start}
-.pdp-cores-row .impr{margin-top:0}
-.pdp-cores-row .impr-sm .impr-select{height:44px;font-size:14px}
+/* PDP: cada faixa de quantidade e o seu dropdown de cores de impressao formam um
+   PAR dentro de uma moldura cinza bem clara (nivel marca d'agua), para deixar
+   explicito que a quantidade e o numero de cores daquela quantidade andam juntos.
+   Uma moldura por coluna (3 faixas). A moldura so aparece quando o produto tem
+   impressao configuravel (.qtys.qtys-par); sem impressao os campos de quantidade
+   seguem soltos, exatamente como antes. O dropdown de uma faixa so aparece quando
+   ela tem quantidade (revelacao progressiva); ate la a coluna mostra so o campo. */
+.qty-col{display:flex;flex-direction:column}
+.qtys-par{align-items:start}
+.qtys-par .qty-col{gap:8px;padding:8px;border:1px solid rgba(0,0,0,.08);border-radius:10px;background:rgba(0,0,0,.015)}
+.qty-col-cap{font-size:11px;font-weight:600;color:var(--muted);line-height:1.2}
+.qty-col .impr{margin-top:0}
+.qty-col .impr-sm .impr-select{height:44px;font-size:14px}
 
 /* Chips de quantidade na gaveta ("500 unidades"). */
 .qchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
