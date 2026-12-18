@@ -38,11 +38,30 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Resolve basePath e site URL
+        # Engatilha a virada de hospedagem por uma variavel de repositorio
+        # (Settings > Secrets and variables > Actions > Variables).
+        # Sem a variavel (estado de hoje): site sob /bbbrindes no GitHub Pages.
+        # Com SITE_CUSTOM_DOMAIN setada (ex.: bbbrindes.com.br): basePath vazio
+        # (raiz) e NEXT_PUBLIC_SITE_URL no dominio proprio.
+        # Usa if/else escrevendo em GITHUB_ENV porque o idioma de ternario do
+        # Actions nao produz string vazia de forma confiavel (o ramo '' e falsy).
+        env:
+          SITE_CUSTOM_DOMAIN: ${{ vars.SITE_CUSTOM_DOMAIN }}
+        run: |
+          if [ -n "$SITE_CUSTOM_DOMAIN" ]; then
+            echo "PAGES_BASE_PATH=" >> "$GITHUB_ENV"
+            echo "NEXT_PUBLIC_SITE_URL=https://$SITE_CUSTOM_DOMAIN" >> "$GITHUB_ENV"
+          else
+            echo "PAGES_BASE_PATH=/bbbrindes" >> "$GITHUB_ENV"
+            echo "NEXT_PUBLIC_SITE_URL=" >> "$GITHUB_ENV"
+          fi
+
       - name: Build (export estatico)
         run: pnpm --filter frontend build
         env:
-          # Site servido sob /<repo> no Pages.
-          PAGES_BASE_PATH: /bbbrindes
+          # PAGES_BASE_PATH e NEXT_PUBLIC_SITE_URL vem do step "Resolve basePath
+          # e site URL" acima (via GITHUB_ENV). Nao fixar aqui.
           # Backend Payload (homolog no Railway): o build le produtos e categorias
           # reais daqui e inlina no HTML estatico. Se o backend estiver fora do ar
           # (Supabase free pausa por inatividade), cada leitura da timeout em 4s e
