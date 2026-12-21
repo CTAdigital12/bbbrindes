@@ -1,7 +1,13 @@
 import { describe, it, expect } from "vitest";
 import type { Produto } from "@/lib/types";
 import { FOTO_COMPOSTA_MEDIDAS } from "@/data/foto-composta-medidas";
-import { arquivoDaUrl, resolverFotoComposta, type MedidaFotoComposta } from "./foto-composta";
+import {
+  FOTO_COMPOSTA_ATIVA,
+  arquivoDaUrl,
+  fotoCompostaDaPagina,
+  resolverFotoComposta,
+  type MedidaFotoComposta,
+} from "./foto-composta";
 
 const CDN = "https://backend.exemplo/api/media/file/";
 
@@ -120,6 +126,30 @@ describe("resolverFotoComposta", () => {
     expect(resolverFotoComposta(semTampa, [irmao], MEDIDAS)).toBeUndefined();
     const irmaoSemFoto = { ...irmao, cores: irmao.cores.map((c) => ({ ...c, imagem: undefined })) };
     expect(resolverFotoComposta(composto, [irmaoSemFoto], MEDIDAS)).toBeUndefined();
+  });
+});
+
+describe("fotoCompostaDaPagina (chave FOTO_COMPOSTA_ATIVA)", () => {
+  it("a chave esta desligada: aguardando o cliente aprovar mostrar montagem", () => {
+    // Trava de seguranca: religar e trocar a constante E este teste, de proposito.
+    expect(FOTO_COMPOSTA_ATIVA).toBe(false);
+  });
+
+  it("no padrao (chave desligada) a pagina nao passa a composta, nem pro produto medido", () => {
+    // O mesmo cenario em que o resolver monta a composicao.
+    expect(resolverFotoComposta(composto, [irmao, composto], MEDIDAS)).toBeDefined();
+    expect(fotoCompostaDaPagina(composto, [irmao, composto], MEDIDAS)).toBeUndefined();
+  });
+
+  it("desligada explicitamente nao passa a composta", () => {
+    expect(fotoCompostaDaPagina(composto, [irmao, composto], MEDIDAS, false)).toBeUndefined();
+  });
+
+  it("ligada devolve exatamente o que o resolver monta (religar nao perde nada)", () => {
+    expect(fotoCompostaDaPagina(composto, [irmao, composto], MEDIDAS, true)).toEqual(
+      resolverFotoComposta(composto, [irmao, composto], MEDIDAS),
+    );
+    expect(fotoCompostaDaPagina(irmao, [irmao, composto], MEDIDAS, true)).toBeUndefined();
   });
 });
 
