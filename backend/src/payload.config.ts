@@ -38,11 +38,16 @@ const dirname = path.dirname(filename)
 // o Payload cai no storage de disco local, mantendo o painel funcional.
 const hasR2 = Boolean(process.env.S3_BUCKET)
 
-// Origem do frontend (site estatico) que loga o revendedor via REST API. Em
-// dev e prod (subdominio do mesmo site), o cookie de sessao e same-site, entao
-// SameSite=Lax padrao basta; so precisamos liberar CORS + CSRF para essa
-// origem. FRONTEND_URL vem do .env; default aponta para o dev local.
-const frontendURL = process.env.FRONTEND_URL || 'http://localhost:3000'
+// Origens do frontend (site estatico) que logam o revendedor via REST API e
+// enviam o orcamento. FRONTEND_URL aceita uma LISTA separada por virgula, porque
+// o site responde em mais de uma origem (apex + www, http e https durante a
+// virada de dominio); cada uma precisa estar liberada em CORS + CSRF, senao o
+// browser bloqueia o POST do orcamento e o login (requisicao com cookie). Cookie
+// same-site, entao SameSite=Lax padrao basta. Default aponta para o dev local.
+const frontendOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
+  .split(',')
+  .map((origem) => origem.trim())
+  .filter((origem) => origem.length > 0)
 
 // Slugs cujo conteudo e inlinado no site estatico: toda mudanca precisa disparar
 // um rebuild pra aparecer no ar (FB-6, ver hooks/triggerDeploy). Ficam de fora
@@ -81,8 +86,8 @@ const dbPool = process.env.PGHOST
 
 export default buildConfig({
   serverURL: process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3001',
-  cors: [frontendURL],
-  csrf: [frontendURL],
+  cors: frontendOrigins,
+  csrf: frontendOrigins,
   // i18n travado em portugues: sem este bloco o Payload cai no default `en` e serve o
   // admin com <html lang="en">, o que faz o Google Tradutor do Chrome oferecer "traduzir
   // do ingles" por cima de textos que ja estao em PT, bagunçando nome/codigo das cores (e
