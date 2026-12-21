@@ -64,7 +64,7 @@ export function orderedHeroSlides(monthIdx: number): HeroSlide[] {
 // Faixa de confianca (4 itens) logo apos o hero.
 export const TRUST: [icon: string, titulo: string, sub: string][] = [
   ["building-factory-2", "Fábrica própria há 27 anos", "Do molde à entrega, sem intermediário"],
-  ["package", "A partir de 500 unidades", "Do pedido de evento ao volume nacional"],
+  ["package", "A partir de 50 unidades", "Do pedido de evento ao volume nacional"],
   ["truck-delivery", "Entrega para todo o Brasil", "Prazo combinado no orçamento"],
   ["certificate", "Qualidade certificada", "SGP, GMP, NM300 e SMETA"],
 ];
@@ -115,7 +115,7 @@ export const POSTS: [titulo: string, resumo: string, img: string][] = [
 
 // FAQ (pergunta, resposta). O primeiro item abre por padrao.
 export const FAQ: [pergunta: string, resposta: string][] = [
-  ["Qual é o pedido mínimo?", "Varia conforme o produto, podendo ser a partir de 25 un para alguns itens ecológicos e normalmente acima de 100 un para os demais. Consulte na página de produto."],
+  ["Qual é o pedido mínimo?", "Varia conforme o produto: a partir de 50 unidades em parte da linha ecológica e de 100 unidades nos demais. O mínimo de cada produto aparece na página dele."],
   ["Com quanto tempo de antecedência preciso fechar?", "20 a 30 dias. Em casos especiais, 7 a 15 dias. Consulte no WhatsApp."],
   ["Como a minha marca é aplicada?", "Diversos métodos (serigrafia, tampografia, transfer, sleeve), de 1 a 6 cores, inclusive cromo. Área varia por método. Ver página do produto."],
   ["Os produtos são atóxicos?", "Todos têm toxicidade certificada e níveis de BPA conforme normas da Anvisa para contato com alimento."],
