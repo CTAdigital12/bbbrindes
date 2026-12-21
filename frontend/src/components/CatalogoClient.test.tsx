@@ -23,8 +23,12 @@ vi.mock("next/link", () => ({
     </a>
   ),
 }));
-// O catalogo le os filtros da querystring: aqui, sem filtro nenhum.
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+// O catalogo le os filtros da querystring. `query.atual` e a querystring do teste
+// (vazia = sem filtro); os testes de busca trocam o valor antes de renderizar.
+const { query } = vi.hoisted(() => ({ query: { atual: "" } }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(query.atual),
+}));
 
 const STORAGE_KEY = "bbbrindes:orcamento";
 
@@ -148,6 +152,7 @@ function card(nome: string): HTMLElement {
 }
 
 beforeEach(() => {
+  query.atual = "";
   window.localStorage.clear();
   // jsdom nao tem matchMedia (o catalogo usa pra saber se e mobile).
   vi.stubGlobal("matchMedia", () => ({
@@ -267,5 +272,69 @@ describe("adicionar rapido no QUICKVIEW do catalogo", () => {
     expect(it0.coresImpressaoMax).toBe(4);
     expect(it0.coresImpressao).toEqual([null]);
     expect(it0.corAcessorio).toBeUndefined();
+  });
+});
+
+// Busca do cabecalho (/catalogo?q=...): alem do texto, acha o produto pelo CODIGO do
+// site, do jeito que a pessoa digitar.
+describe("busca do catalogo por codigo do produto", () => {
+  const p113 = produtoBase({ slug: "squeeze-113", nome: "Squeeze Liso", codigoSite: "113" });
+  const p113GC = produtoBase({ slug: "squeeze-113gc", nome: "Squeeze Green Colors", codigoSite: "113GC" });
+  const p1132 = produtoBase({ slug: "chaveiro-1132", nome: "Chaveiro Redondo", codigoSite: "1132" });
+  const p233PB = produtoBase({ slug: "copo-233-pb", nome: "Copo Preto e Branco", codigoSite: "233 PB" });
+  const p300 = produtoBase({ slug: "caneca-300", nome: "Caneca Lisa", codigoSite: "300" });
+  const pNome300 = produtoBase({ slug: "squeeze-300ml", nome: "Squeeze 300 mL", codigoSite: "109" });
+  // Ordem do catalogo: o produto que so cita "300" no nome vem ANTES do codigo 300.
+  const todos = [p113, p113GC, p1132, p233PB, pNome300, p300];
+
+  // Nomes dos produtos listados, na ordem da tela.
+  function buscar(q: string): string[] {
+    query.atual = `q=${encodeURIComponent(q)}`;
+    const { container } = render(
+      <CategoriasProvider categorias={[]}>
+        <CartUIProvider>
+          <CartProvider>
+            <CatalogoClient produtos={todos} />
+          </CartProvider>
+        </CartUIProvider>
+      </CategoriasProvider>,
+    );
+    const nomes = Array.from(container.querySelectorAll("article.card h3")).map((h) =>
+      (h.textContent ?? "").replace(/\u00a0/g, " "),
+    );
+    cleanup();
+    return nomes;
+  }
+
+  it("acha pelo codigo em maiusculo, minusculo, com espaco e com hifen", () => {
+    for (const q of ["113GC", "113gc", "113 gc", "113-GC"]) {
+      expect(buscar(q)).toEqual(["Squeeze Green Colors"]);
+    }
+  });
+
+  it("codigo com espaco no cadastro e achado com ou sem o espaco", () => {
+    for (const q of ["233 PB", "233pb", "233 pb"]) {
+      expect(buscar(q)).toEqual(["Copo Preto e Branco"]);
+    }
+  });
+
+  it("so o numero traz a familia do codigo (113 e 113GC), sem trazer o 1132", () => {
+    expect(buscar("113")).toEqual(["Squeeze Liso", "Squeeze Green Colors"]);
+  });
+
+  it("quem casa pelo codigo aparece antes de quem so cita o numero no nome", () => {
+    expect(buscar("300")).toEqual(["Caneca Lisa", "Squeeze 300 mL"]);
+  });
+
+  it("busca por palavra continua igual: so pelo texto, na ordem do catalogo", () => {
+    expect(buscar("squeeze")).toEqual(["Squeeze Liso", "Squeeze Green Colors", "Squeeze 300 mL"]);
+    expect(buscar("caneca")).toEqual(["Caneca Lisa"]);
+    // Letras de codigo sozinhas nao viram busca por codigo.
+    expect(buscar("gc")).toEqual([]);
+    expect(buscar("pb")).toEqual([]);
+  });
+
+  it("codigo que nao existe nao traz nada", () => {
+    expect(buscar("999")).toEqual([]);
   });
 });
