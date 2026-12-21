@@ -9,6 +9,7 @@ import { useCartUI } from "@/lib/cart-ui";
 import { useNomeCategoria } from "@/lib/categorias-context";
 import { WA, nb } from "@/data/home-joy";
 import { imgSrc } from "@/lib/asset";
+import { hexPorCodigo } from "@/lib/paleta";
 import Icon from "@/components/Icon";
 import SeletorCoresImpressao from "@/components/SeletorCoresImpressao";
 import Link from "next/link";
@@ -28,6 +29,16 @@ const fmt = (n: number) => n.toLocaleString("pt-BR");
 // Colunas da grade compacta de swatches (espelha o calculo do mock: ate ~13 por
 // linha, equilibrando as linhas quando ha muitas cores).
 const gridCols = (n: number) => (n > 9 ? Math.ceil(n / Math.ceil(n / 13)) : n);
+
+// Cor do swatch (bolinha/ponto) de uma cor de produto. A paleta oficial (codigos
+// 02..18) tem PRIORIDADE: esses codigos vem com hex vazio no dado e o mapper os
+// preenche com um cinza neutro, entao nao da pra confiar no `hex` pra saber se e a
+// cor real (a bolinha saia sempre "gelo"). hexPorCodigo so responde pros codigos
+// padrao e devolve undefined pro resto (Green Fibras 50..57, cromia 01, cores sem
+// codigo), que entao caem no proprio hex. Puro cosmetico: nao altera o dado que vai
+// pro CRM (o item carrega o NOME da cor, nunca o hex).
+const corSwatchHex = (cor?: { codigo?: string; hex?: string }): string =>
+  (cor && (hexPorCodigo(cor.codigo) || cor.hex)) || "";
 
 // Slide do carrossel da PDP. A galeria entra nesta ordem: fotos (das cores)
 // primeiro, depois ambientada, depois dimensoes, depois o video por ultimo.
@@ -80,6 +91,24 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   // Vem do backend em variacao.combinacoes; o espelho (X,X) NAO vem (e implicito).
   const combinacoes = useMemo(() => produto.variacao?.combinacoes ?? [], [produto.variacao]);
 
+  // TAMPA INDEPENDENTE: alguns compostos tem corpo e tampa em paletas de cor
+  // DIFERENTES e independentes (ex.: Squeeze 113GC = corpo em 17 cores padrao
+  // 02..18 + tampa em 6 Green Fibras 52..57). Nesses, a tampa NAO espelha a garrafa:
+  // sao dois seletores soltos, cada um com suas cores. Detecta pela paleta: os
+  // conjuntos de CODIGO da base e do acessorio sao DISJUNTOS. Quando as paletas sao
+  // iguais/sobrepostas (ex.: 305GC, base e tampa nas mesmas Green Fibras), segue o
+  // ESPELHO atual. Fallback seguro: se faltar codigo em QUALQUER cor (dado legado),
+  // trata como espelho pra nao quebrar os produtos de paleta identica.
+  const tampaIndependente = useMemo(() => {
+    if (!temAcessorio || acessorioCores.length === 0 || baseCores.length === 0) return false;
+    const codsBase = baseCores.map((c) => c.codigo).filter((c): c is string => !!c);
+    const codsAcess = acessorioCores.map((c) => c.codigo).filter((c): c is string => !!c);
+    if (codsBase.length !== baseCores.length || codsAcess.length !== acessorioCores.length)
+      return false;
+    const setBase = new Set(codsBase);
+    return !codsAcess.some((c) => setBase.has(c));
+  }, [temAcessorio, baseCores, acessorioCores]);
+
   // No SITE PUBLICO, a bolinha de cor so aparece quando a cor tem foto vinculada
   // (cores[].imagem com URL utilizavel, testada pelo mesmo imgSrc da galeria). Cor
   // sem foto nao vira swatch: clicar nela nao trocava a imagem e passava impressao
@@ -107,6 +136,21 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   const baseCoresSelecao = useMemo(
     () => (baseCoresComFoto.length > 0 ? baseCoresComFoto : baseSelecionavel ? baseCores : []),
     [baseCoresComFoto, baseSelecionavel, baseCores],
+  );
+
+  // Cores oferecidas no seletor da TAMPA quando ela e independente (ver
+  // tampaIndependente): as proprias cores do bloco acessorio (nao o espelho).
+  // Prioriza as COM foto (viram bolinhas que trocam a imagem); sem nenhuma foto,
+  // caem todas (chips por nome), coerente com o seletor da base. Vazio quando a
+  // tampa espelha a garrafa (caminho atual via opcoesTampa, inalterado).
+  const acessorioCoresSelecao = useMemo(
+    () =>
+      !tampaIndependente
+        ? []
+        : acessorioCoresComFoto.length > 0
+          ? acessorioCoresComFoto
+          : acessorioCores,
+    [tampaIndependente, acessorioCoresComFoto, acessorioCores],
   );
 
   // Quantidade minima do pedido: vem do Payload por produto (quantidadeMinima),
@@ -195,11 +239,15 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   // Tampa (acessorio) ESPELHA a garrafa por padrao: comeca na MESMA cor da base.
   // Fallback na 1a cor de acessorio com foto so pro caso raro de produto sem cor
   // base com foto (ex.: 110G), em que a legenda/abertura se apoia no acessorio.
+  // TAMPA INDEPENDENTE: comeca na 1a cor da PROPRIA tampa (prioriza com foto), nunca
+  // numa cor da garrafa (paletas disjuntas), ja que os seletores sao soltos.
   const [corAcessorioNome, setCorAcessorioNome] = useState(
-    baseCoresComFoto[0]?.nome ??
-      (baseSelecionavel ? baseCores[0]?.nome : undefined) ??
-      acessorioCoresComFoto[0]?.nome ??
-      "",
+    tampaIndependente
+      ? acessorioCoresComFoto[0]?.nome ?? acessorioCores[0]?.nome ?? ""
+      : baseCoresComFoto[0]?.nome ??
+        (baseSelecionavel ? baseCores[0]?.nome : undefined) ??
+        acessorioCoresComFoto[0]?.nome ??
+        "",
   );
   // A PDP abre JA na foto da 1a cor base com foto (a bolinha que nasce
   // selecionada), nao num slide generico. Inicializador preguicoso: roda uma vez,
@@ -284,12 +332,17 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     (produto.tags ?? []).some((t) => /bpa/i.test(t));
 
   const mainSrc = slides.find((s) => s.tipo === "foto")?.src ?? "";
-  const corHex = (baseCores.find((c) => c.nome === corBaseNome) ?? baseCoresComFoto[0])?.hex;
-  // Hex da tampa selecionada: 1o pela opcao de tampa (espelho ou excecao); fallback
-  // nas cores de acessorio para o caso-legenda sem cor base com foto (110G).
-  const corAcessorioHex =
-    opcoesTampa.find((o) => o.nome === corAcessorioNome)?.hex ??
-    (acessorioCores.find((c) => c.nome === corAcessorioNome) ?? acessorioCoresComFoto[0])?.hex;
+  const corHex = corSwatchHex(baseCores.find((c) => c.nome === corBaseNome) ?? baseCoresComFoto[0]);
+  // Hex da tampa selecionada. TAMPA INDEPENDENTE: usa o swatch da propria cor de
+  // acessorio (paleta oficial ou hex proprio). ESPELHO (inalterado): 1o pela opcao
+  // de tampa (espelho ou excecao), fallback nas cores de acessorio pro caso-legenda
+  // sem cor base com foto (110G).
+  const corAcessorioHex = tampaIndependente
+    ? corSwatchHex(
+        acessorioCores.find((c) => c.nome === corAcessorioNome) ?? acessorioCoresComFoto[0],
+      )
+    : opcoesTampa.find((o) => o.nome === corAcessorioNome)?.hex ??
+      (acessorioCores.find((c) => c.nome === corAcessorioNome) ?? acessorioCoresComFoto[0])?.hex;
   const waText = `${WA}?text=${encodeURIComponent("Olá! Quero um orçamento de " + produto.nome)}`;
 
   const temDimensoes = slides.some((s) => s.tipo === "dimensoes");
@@ -360,9 +413,10 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
 
   function escolherCorBase(nome: string) {
     setCorBaseNome(nome);
-    // A tampa ESPELHA a garrafa: ao trocar a garrafa, a tampa volta ao espelho (a
-    // mesma cor da nova garrafa). O usuario pode entao escolher uma excecao liberada.
-    setCorAcessorioNome(nome);
+    // No ESPELHO, ao trocar a garrafa a tampa acompanha (volta a mesma cor da nova
+    // garrafa). Na TAMPA INDEPENDENTE as paletas sao disjuntas: escolher a garrafa
+    // NAO mexe na tampa (os seletores sao soltos).
+    if (!tampaIndependente) setCorAcessorioNome(nome);
     // Clicar numa cor com foto propria navega ate o slide daquela cor no carrossel.
     const base = baseCores.find((c) => c.nome === nome);
     irParaFoto(base?.imagem);
@@ -370,10 +424,13 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
 
   function escolherCorAcessorio(nome: string) {
     setCorAcessorioNome(nome);
-    // Navega ate a foto da tampa escolhida: espelho usa a foto da cor base; excecao
-    // usa a foto da combinacao. Ambas estao no carrossel (slideDaFotoSrc).
-    const opc = opcoesTampa.find((o) => o.nome === nome);
-    irParaFoto(opc?.imagem);
+    // Navega ate a foto da tampa escolhida. TAMPA INDEPENDENTE: foto da propria cor
+    // de acessorio. ESPELHO: espelho usa a foto da cor base e a excecao usa a da
+    // combinacao (ambas estao no carrossel, via slideDaFotoSrc).
+    const imagem = tampaIndependente
+      ? acessorioCores.find((c) => c.nome === nome)?.imagem
+      : opcoesTampa.find((o) => o.nome === nome)?.imagem;
+    irParaFoto(imagem);
   }
 
   // Clique numa MINIATURA da galeria: alem de navegar o carrossel, conecta a foto
@@ -389,6 +446,19 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
       return true;
     }
     if (temAcessorio) {
+      // TAMPA INDEPENDENTE: foto de uma cor de tampa seleciona ESSA cor de tampa, sem
+      // mexer na garrafa (paletas disjuntas). As cores de garrafa desses produtos nao
+      // tem foto, entao o ramo da base acima nunca casa aqui.
+      if (tampaIndependente) {
+        const acc = acessorioCoresComFoto.find((c) => imgSrc(c.imagem) === src);
+        if (acc) {
+          escolherCorAcessorio(acc.nome);
+          return true;
+        }
+        return false;
+      }
+      // ESPELHO (inalterado): foto de uma combinacao seleciona a garrafa E a tampa
+      // daquela combinacao (excecao de cor de tampa).
       const comb = combinacoes.find((cb) => imgSrc(cb.imagem) === src);
       if (comb) {
         setCorBaseNome(comb.corBase);
@@ -514,11 +584,21 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
       .filter(({ n }) => n >= minQtd)
       .map(({ slot }) => (temImpressao ? coresImpr[slot] : 0));
     const corSel = baseCores.find((c) => c.nome === corBaseNome);
-    // Foto do item no orcamento: quando a tampa e uma EXCECAO (cor != garrafa), usa a
-    // foto da combinacao; no espelho usa a foto da cor base. Cai na 1a da galeria.
-    const opcTampaSel = temAcessorio ? opcoesTampa.find((o) => o.nome === corAcessorioNome) : undefined;
-    const imagemItem =
-      (opcTampaSel && !opcTampaSel.espelho ? opcTampaSel.imagem : corSel?.imagem) || imagens[0];
+    // Foto do item no orcamento. TAMPA INDEPENDENTE: a garrafa nao tem foto, entao
+    // usa a foto da cor de TAMPA escolhida (fallback na garrafa e na 1a da galeria).
+    // ESPELHO (inalterado): quando a tampa e uma EXCECAO (cor != garrafa), usa a foto
+    // da combinacao; no espelho usa a foto da cor base. Cai na 1a da galeria.
+    let imagemItem: string | undefined;
+    if (temAcessorio && tampaIndependente) {
+      const accSel = acessorioCores.find((c) => c.nome === corAcessorioNome);
+      imagemItem = accSel?.imagem || corSel?.imagem || imagens[0];
+    } else {
+      const opcTampaSel = temAcessorio
+        ? opcoesTampa.find((o) => o.nome === corAcessorioNome)
+        : undefined;
+      imagemItem =
+        (opcTampaSel && !opcTampaSel.espelho ? opcTampaSel.imagem : corSel?.imagem) || imagens[0];
+    }
     adicionar({
       produtoSlug: produto.slug,
       nome: produto.nome,
@@ -735,7 +815,7 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
                         key={c.nome}
                         type="button"
                         className={c.nome === corBaseNome ? "on" : ""}
-                        style={{ background: c.hex }}
+                        style={{ background: corSwatchHex(c) }}
                         onClick={() => escolherCorBase(c.nome)}
                         aria-label={c.nome}
                         aria-pressed={c.nome === corBaseNome}
@@ -744,7 +824,8 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
                   </div>
                 ) : (
                   // Sem foto: opcoes por NOME. Chips legiveis (reusa .chip; selecao =
-                  // chip-deep). Ponto colorido so quando a cor tem hex.
+                  // chip-deep). Ponto colorido pela paleta oficial (codigo) ou hex da
+                  // cor; so fica sem ponto quando nao ha nenhum dos dois.
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
                     {baseCoresSelecao.map((c) => (
                       <button
@@ -754,14 +835,14 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
                         onClick={() => escolherCorBase(c.nome)}
                         aria-pressed={c.nome === corBaseNome}
                       >
-                        {c.hex ? (
+                        {corSwatchHex(c) ? (
                           <span
                             aria-hidden="true"
                             style={{
                               width: 14,
                               height: 14,
                               borderRadius: "50%",
-                              background: c.hex,
+                              background: corSwatchHex(c),
                               boxShadow: "inset 0 0 0 1px rgba(0,0,0,.16)",
                               flex: "none",
                             }}
@@ -775,11 +856,12 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
               </div>
             )}
 
-            {/* Seletor de cor ACESSORIO (tampa): a tampa ESPELHA a garrafa. As opcoes
+            {/* Seletor de cor ACESSORIO (tampa) no caminho ESPELHO (tampa segue a
+                garrafa). So renderiza quando a tampa NAO e independente. As opcoes
                 sao sempre o espelho (cor da garrafa selecionada) + as excecoes
                 liberadas por combinacao cadastrada com foto. Sem excecoes, aparece so
                 o espelho (uma unica opcao, travada na cor da garrafa). */}
-            {temAcessorio && opcoesTampa.length > 0 && (
+            {temAcessorio && !tampaIndependente && opcoesTampa.length > 0 && (
               <div>
                 <div className="lbl">
                   <span className="cn">
@@ -810,6 +892,75 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
                     />
                   ))}
                 </div>
+              </div>
+            )}
+
+            {/* Seletor de cor ACESSORIO (tampa) INDEPENDENTE: paletas de corpo e tampa
+                disjuntas (ex.: Squeeze 113GC = garrafa padrao + tampa Green Fibras). A
+                tampa tem as PROPRIAS cores (nao espelha a garrafa). Com foto, bolinhas
+                que trocam a imagem; sem foto, chips por nome com ponto colorido, igual
+                ao seletor da base. Escolher aqui nao mexe na garrafa. */}
+            {temAcessorio && tampaIndependente && acessorioCoresSelecao.length > 0 && (
+              <div>
+                <div className="lbl">
+                  <span className="cn">
+                    {rotuloAcessorio}
+                    {corAcessorioNome ? (
+                      <>
+                        : <b>{corAcessorioNome}</b>
+                      </>
+                    ) : null}
+                  </span>
+                  {acessorioCoresSelecao.length > 1 && (
+                    <span>{acessorioCoresSelecao.length} cores</span>
+                  )}
+                </div>
+                {acessorioCoresComFoto.length > 0 ? (
+                  <div
+                    className={`colors${acessorioCoresComFoto.length > 9 ? " sm" : ""}`}
+                    style={{ "--cols": gridCols(acessorioCoresComFoto.length) } as CSSProperties}
+                  >
+                    {acessorioCoresComFoto.map((c) => (
+                      <button
+                        key={c.nome}
+                        type="button"
+                        className={c.nome === corAcessorioNome ? "on" : ""}
+                        style={{ background: corSwatchHex(c) }}
+                        onClick={() => escolherCorAcessorio(c.nome)}
+                        aria-label={c.nome}
+                        aria-pressed={c.nome === corAcessorioNome}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  // Sem foto: opcoes por NOME. Mesmo padrao do seletor da base.
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+                    {acessorioCoresSelecao.map((c) => (
+                      <button
+                        key={c.nome}
+                        type="button"
+                        className={`chip${c.nome === corAcessorioNome ? " chip-deep" : ""}`}
+                        onClick={() => escolherCorAcessorio(c.nome)}
+                        aria-pressed={c.nome === corAcessorioNome}
+                      >
+                        {corSwatchHex(c) ? (
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              width: 14,
+                              height: 14,
+                              borderRadius: "50%",
+                              background: corSwatchHex(c),
+                              boxShadow: "inset 0 0 0 1px rgba(0,0,0,.16)",
+                              flex: "none",
+                            }}
+                          />
+                        ) : null}
+                        {c.nome}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
