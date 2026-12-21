@@ -356,7 +356,20 @@ export default function OrcamentoPage() {
       if (res.ok && json?.ok) {
         // So no sucesso: snapshot pra tela de confirmacao, limpa e navega.
         const resumo = { solicitante: form, itens: itensEnvio, total };
-        window.localStorage.setItem("bbbrindes:ultimo-pedido", JSON.stringify(resumo));
+        // O pedido JA FOI ACEITO pelo backend. O retrato e opcional (a confirmacao
+        // funciona sem ele), entao a falha ao grava-lo (cota do navegador cheia,
+        // armazenamento bloqueado) nao pode virar "erro de envio": a pessoa veria o
+        // aviso de falha com o pedido ja enviado e mandaria de novo, em dobro.
+        try {
+          window.localStorage.setItem("bbbrindes:ultimo-pedido", JSON.stringify(resumo));
+        } catch {
+          // Sem o retrato novo, tira o antigo pra confirmacao nao mostrar outro pedido.
+          try {
+            window.localStorage.removeItem("bbbrindes:ultimo-pedido");
+          } catch {
+            // armazenamento indisponivel: segue sem retrato
+          }
+        }
         limpar();
         // Pedido enviado: o rascunho do formulario nao e mais necessario.
         limparRascunho();

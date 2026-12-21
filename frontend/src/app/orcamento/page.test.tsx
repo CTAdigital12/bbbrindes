@@ -869,6 +869,42 @@ describe("avisos de bloqueio: o cliente ve que o pedido NAO foi enviado", () => 
     screen.getByText(/escolha as cores de impressão da faixa de 100 unidades/);
     expect(posts(fetchMock)).toHaveLength(0);
   });
+
+  it("pedido ACEITO continua sendo sucesso quando gravar o retrato do pedido falha (cota do navegador)", async () => {
+    semearCarrinho([copo()]);
+    const fetchMock = mockFetch();
+    renderPagina();
+    await screen.findByText("Copo 200");
+    preencherFormulario();
+    // Retrato antigo de outro pedido: nao pode sobrar para a tela de confirmacao.
+    window.localStorage.setItem("bbbrindes:ultimo-pedido", JSON.stringify({ total: 1 }));
+
+    const original = Storage.prototype.setItem;
+    const espia = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, chave: string, valor: string) {
+        if (chave === "bbbrindes:ultimo-pedido") {
+          throw new DOMException("cota excedida", "QuotaExceededError");
+        }
+        return original.call(this, chave, valor);
+      });
+    try {
+      enviar();
+      await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+      // O backend aceitou: e sucesso, com redirecionamento e carrinho limpo.
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/orcamento/sucesso"));
+      expect(screen.queryByText("Seu pedido NÃO foi enviado.")).toBeNull();
+      await waitFor(() =>
+        expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null")).toEqual([]),
+      );
+      // Sem carrinho nao ha botao para reenviar: nenhum pedido duplicado.
+      expect(screen.queryByRole("button", { name: /Enviar pedido de orçamento/i })).toBeNull();
+      expect(posts(fetchMock)).toHaveLength(1);
+      expect(window.localStorage.getItem("bbbrindes:ultimo-pedido")).toBeNull();
+    } finally {
+      espia.mockRestore();
+    }
+  });
 });
 
 describe("carrinho antigo: saida de um clique", () => {
