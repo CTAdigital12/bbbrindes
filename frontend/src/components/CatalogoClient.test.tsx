@@ -383,3 +383,61 @@ describe("busca do catalogo por codigo do produto", () => {
     expect(buscar("999")).toEqual([]);
   });
 });
+
+// Frase abaixo do titulo do catalogo. O numero nao fica escrito no codigo: e o
+// menor quantidadeMinima da lista COMPLETA que o catalogo recebeu do cadastro.
+describe("frase do pedido minimo no catalogo", () => {
+  const item = (slug: string, nome: string, quantidadeMinima?: number) =>
+    produtoBase({ slug, nome, quantidadeMinima, cores: [cor("Azul", "11")] });
+
+  function subtitulo(produtos?: Produto[], q = ""): string {
+    query.atual = q;
+    const { container } = render(
+      <CategoriasProvider categorias={[]}>
+        <CartUIProvider>
+          <CartProvider>{produtos ? <CatalogoClient produtos={produtos} /> : <CatalogoClient />}</CartProvider>
+        </CartUIProvider>
+      </CategoriasProvider>,
+    );
+    return container.querySelector(".ptitle p")?.textContent ?? "";
+  }
+
+  beforeEach(() => window.localStorage.clear());
+  afterEach(() => {
+    query.atual = "";
+    cleanup();
+  });
+
+  const INICIO = "Brindes corporativos personalizados com a sua marca, fabricados no Brasil. ";
+
+  it("mostra o menor minimo entre os produtos do catalogo", () => {
+    expect(subtitulo([item("a", "Copo A", 100), item("b", "Copo B", 50), item("c", "Copo C", 500)])).toBe(
+      INICIO + "Pedidos a partir de 50 unidades.",
+    );
+  });
+
+  it("acompanha o cadastro: com todos em 100, a frase diz 100", () => {
+    const texto = subtitulo([item("a", "Copo A", 100), item("b", "Copo B", 100)]);
+    expect(texto).toBe(INICIO + "Pedidos a partir de 100 unidades.");
+    expect(texto).not.toContain("50");
+  });
+
+  it("usa a lista completa, nao a filtrada pela busca", () => {
+    // A busca traz so a Caneca (minimo 100); o Copo (minimo 50) fica fora da
+    // vitrine, mas a frase continua valendo para o catalogo inteiro.
+    const texto = subtitulo([item("a", "Copo A", 50), item("b", "Caneca B", 100)], "q=caneca");
+    expect(screen.queryByText("Copo A")).toBeNull();
+    expect(screen.getAllByText("Caneca B").length).toBeGreaterThan(0);
+    expect(texto).toBe(INICIO + "Pedidos a partir de 50 unidades.");
+  });
+
+  it("sem nenhum minimo valido no cadastro a frase sai sem numero", () => {
+    const texto = subtitulo([item("a", "Copo A", undefined), item("b", "Copo B", 0)]);
+    expect(texto).toBe(INICIO + "Pedido mínimo conforme o produto.");
+    expect(texto).not.toMatch(/a partir de|undefined|NaN|null/);
+  });
+
+  it("com os dados de exemplo (admin fora do ar) a frase sai sem numero", () => {
+    expect(subtitulo()).toBe(INICIO + "Pedido mínimo conforme o produto.");
+  });
+});

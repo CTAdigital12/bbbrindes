@@ -61,10 +61,12 @@ export function orderedHeroSlides(monthIdx: number): HeroSlide[] {
   return [MESES[m], FIXOS[0], FIXOS[1], ...MESES.slice(m + 1), ...MESES.slice(0, m)];
 }
 
-// Faixa de confianca (4 itens) logo apos o hero.
+// Faixa de confianca (4 itens) logo apos o hero. Texto de reserva (o do admin
+// vence): sem numero de pedido minimo escrito a mao, porque o minimo e definido
+// por produto no cadastro.
 export const TRUST: [icon: string, titulo: string, sub: string][] = [
   ["building-factory-2", "Fábrica própria há 27 anos", "Do molde à entrega, sem intermediário"],
-  ["package", "A partir de 50 unidades", "Do pedido de evento ao volume nacional"],
+  ["package", "Pedido mínimo conforme o produto", "Do pedido de evento ao volume nacional"],
   ["truck-delivery", "Entrega para todo o Brasil", "Prazo combinado no orçamento"],
   ["certificate", "Qualidade certificada", "SGP, GMP, NM300 e SMETA"],
 ];
@@ -115,7 +117,7 @@ export const POSTS: [titulo: string, resumo: string, img: string][] = [
 
 // FAQ (pergunta, resposta). O primeiro item abre por padrao.
 export const FAQ: [pergunta: string, resposta: string][] = [
-  ["Qual é o pedido mínimo?", "Varia conforme o produto: a partir de 50 unidades em parte da linha ecológica e de 100 unidades nos demais. O mínimo de cada produto aparece na página dele."],
+  ["Qual é o pedido mínimo?", "Varia conforme o produto. O mínimo de cada produto aparece na página dele."],
   ["Com quanto tempo de antecedência preciso fechar?", "20 a 30 dias. Em casos especiais, 7 a 15 dias. Consulte no WhatsApp."],
   ["Como a minha marca é aplicada?", "Diversos métodos (serigrafia, tampografia, transfer, sleeve), de 1 a 6 cores, inclusive cromo. Área varia por método. Ver página do produto."],
   ["Os produtos são atóxicos?", "Todos têm toxicidade certificada e níveis de BPA conforme normas da Anvisa para contato com alimento."],
