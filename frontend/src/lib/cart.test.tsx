@@ -211,16 +211,79 @@ describe("cores de impressao por faixa", () => {
     expect(result.current.itens[0].coresImpressao?.[0]).toBe(0);
   });
 
-  it("alterarQuantidade zera a escolha de uma faixa esvaziada", () => {
+  it("alterarQuantidade GUARDA a escolha de uma faixa esvaziada (apagar pra redigitar)", () => {
     const { result } = montar();
     act(() =>
       result.current.adicionar(item({ qtds: [500, 1000], coresImpressaoMax: 3, coresImpressao: [1, 2] })),
     );
-    // Esvazia a 2a faixa: a escolha dela volta a null (faixa sem quantidade).
+    // Esvazia a 2a faixa (o campo passa por 0 quando o cliente apaga pra redigitar):
+    // a escolha dela fica guardada, e a faixa segue sem quantidade.
     act(() => result.current.alterarQuantidade(0, 1, 0));
-    expect(result.current.itens[0].coresImpressao?.[1]).toBeNull();
-    // A 1a faixa preserva a escolha.
-    expect(result.current.itens[0].coresImpressao?.[0]).toBe(1);
+    expect(result.current.itens[0].qtds).toEqual([500, 0]);
+    expect(result.current.itens[0].coresImpressao).toEqual([1, 2]);
+    // Redigitou: a escolha volta junto, sem precisar escolher de novo.
+    act(() => result.current.alterarQuantidade(0, 1, 800));
+    expect(result.current.itens[0].qtds).toEqual([500, 800]);
+    expect(coresImprEfetiva(result.current.itens[0], 1)).toBe(2);
+  });
+
+  it("apagar e redigitar a UNICA faixa nao perde a escolha de impressao", () => {
+    const { result } = montar();
+    act(() => result.current.adicionar(item({ qtds: [100], coresImpressaoMax: 6, coresImpressao: [1] })));
+    // Digitacao real: apaga tudo (0) e digita 1, 10, 100.
+    for (const q of [0, 1, 10, 100]) act(() => result.current.alterarQuantidade(0, 0, q));
+    expect(result.current.itens[0].qtds).toEqual([100]);
+    expect(result.current.itens[0].coresImpressao).toEqual([1]);
+  });
+
+  it("faixa que NUNCA teve escolha continua sem escolha depois de redigitar", () => {
+    const { result } = montar();
+    act(() => result.current.adicionar(item({ qtds: [100], coresImpressaoMax: 6 })));
+    for (const q of [0, 100]) act(() => result.current.alterarQuantidade(0, 0, q));
+    expect(result.current.itens[0].coresImpressao).toEqual([null]);
+    expect(coresImprEfetiva(result.current.itens[0], 0)).toBeNull();
+  });
+
+  it("a escolha guardada sobrevive a recarregar a pagina com o campo ainda vazio", () => {
+    const { result, unmount } = montar();
+    act(() => result.current.adicionar(item({ qtds: [100], coresImpressaoMax: 6, coresImpressao: [3] })));
+    act(() => result.current.alterarQuantidade(0, 0, 0));
+    unmount();
+    // Nova montagem = recarga: le do localStorage e passa pelo normalizarItem.
+    const { result: r2 } = montar();
+    expect(r2.current.itens[0].qtds).toEqual([0]);
+    expect(r2.current.itens[0].coresImpressao).toEqual([3]);
+    act(() => r2.current.alterarQuantidade(0, 0, 250));
+    expect(coresImprEfetiva(r2.current.itens[0], 0)).toBe(3);
+  });
+
+  it("normalizarItem: faixa vazia so fica quando guarda escolha e vem depois da ultima com quantidade", () => {
+    const base = { produtoSlug: "p", nome: "P", coresImpressaoMax: 3 };
+    // Faixa vazia NO FIM com escolha guardada: fica, na mesma posicao.
+    let n = normalizarItem({ ...base, qtds: [500, 0], coresImpressao: [1, 2] });
+    expect(n.qtds).toEqual([500, 0]);
+    expect(n.coresImpressao).toEqual([1, 2]);
+    // Vazia sem escolha entre a ultima com quantidade e a lembrada: fica pra manter a posicao.
+    n = normalizarItem({ ...base, qtds: [500, 0, 0], coresImpressao: [1, null, 2] });
+    expect(n.qtds).toEqual([500, 0, 0]);
+    expect(n.coresImpressao).toEqual([1, null, 2]);
+    // Vazia no fim SEM escolha: sai, como sempre.
+    n = normalizarItem({ ...base, qtds: [500, 0], coresImpressao: [1, null] });
+    expect(n.qtds).toEqual([500]);
+    expect(n.coresImpressao).toEqual([1]);
+    // Vazia ANTES de uma faixa com quantidade: compactada como sempre (a escolha dela sai).
+    n = normalizarItem({ ...base, qtds: [0, 500], coresImpressao: [1, 2] });
+    expect(n.qtds).toEqual([500]);
+    expect(n.coresImpressao).toEqual([2]);
+    // Escolha guardada invalida (acima do max) nao segura a faixa vazia.
+    n = normalizarItem({ ...base, qtds: [500, 0], coresImpressao: [1, 9] });
+    expect(n.qtds).toEqual([500]);
+    // Nunca passa de 3 faixas.
+    n = normalizarItem({ ...base, qtds: [500, 600, 700, 0], coresImpressao: [1, 1, 1, 2] });
+    expect(n.qtds).toEqual([500, 600, 700]);
+    // So Cromia nao guarda faixa vazia (a Cromia vale sempre, nao ha o que lembrar).
+    n = normalizarItem({ produtoSlug: "p", nome: "P", coresImpressaoMax: 0, temCromia: true, qtds: [500, 0], coresImpressao: [CROMIA, CROMIA] });
+    expect(n.qtds).toEqual([500]);
   });
 
   it("rotuloCoresImpr: 0 = sem impressao, 1 = 1 cor, N = N cores, null = vazio", () => {
