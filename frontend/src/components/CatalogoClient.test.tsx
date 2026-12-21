@@ -8,10 +8,12 @@ import type { Produto } from "@/lib/types";
 import CatalogoClient from "./CatalogoClient";
 
 // "Adicionar rapido" do catalogo nos DOIS pontos (botao do card e botao do
-// quickview). Rede de seguranca do pedido: produto com acessorio/tampa nao entra no
-// carrinho por aqui (iria sem a cor da tampa e derrubaria o pedido no CRM): o botao
-// vira "Escolher cores" e leva para a PDP. Nos demais o item leva a configuracao de
-// impressao do produto, pra /orcamento exigir a escolha.
+// quickview). Rede de seguranca do pedido: so adiciona direto quando NAO ha cor a
+// escolher. Produto com acessorio/tampa (iria sem a cor da tampa e derrubaria o
+// pedido no CRM) vira "Escolher cores"; produto com mais de uma cor escolhivel na PDP
+// (entrava com a 1a cor do cadastro sem o cliente escolher) vira "Escolher cor". Os
+// dois levam para a PDP. Nos demais o item leva a cor que a PDP mostra e a
+// configuracao de impressao do produto, pra /orcamento exigir a escolha.
 
 // next/link vira um <a> simples (sem o contexto de router do Next no teste).
 vi.mock("next/link", () => ({
@@ -26,7 +28,12 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams()
 
 const STORAGE_KEY = "bbbrindes:orcamento";
 
-const cor = (nome: string, codigo: string) => ({ nome, codigo, hex: "#cbd5e1" });
+const cor = (nome: string, codigo: string, imagem?: string) => ({
+  nome,
+  codigo,
+  hex: "#cbd5e1",
+  imagem,
+});
 
 function produtoBase(over: Partial<Produto>): Produto {
   return {
@@ -46,17 +53,38 @@ function produtoBase(over: Partial<Produto>): Produto {
   };
 }
 
-// Simples com impressao configuravel (numero de cores).
+// Simples de UMA cor, com impressao configuravel (numero de cores): adiciona direto.
 const simples = produtoBase({
   slug: "copo-200",
   nome: "Copo Simples 200",
   codigoSite: "200",
+  cores: [cor("Azul", "11")],
   coresImpressaoMax: 4,
   temCromia: false,
   variacao: {
-    base: { rotulo: "Copo", naoPreencher: false, cores: [cor("Azul", "11"), cor("Verde", "12")] },
+    base: { rotulo: "Copo", naoPreencher: false, cores: [cor("Azul", "11")] },
     acessorio: { naoPreencher: true, cores: [] },
   },
+});
+// Simples com VARIAS cores escolhiveis na PDP (sem acessorio): vai para a PDP.
+const variasCores = produtoBase({
+  slug: "caneca-406",
+  nome: "Caneca Varias Cores 406",
+  cores: [cor("Azul", "11"), cor("Verde", "12"), cor("Preto", "02")],
+  coresImpressaoMax: 4,
+});
+// Linha Green Plasticaria (ex.: 846): varias cores cadastradas, a 1a SEM foto e so
+// uma com foto. A PDP so mostra a com foto, entao adiciona direto, com ESSA cor.
+const umaCorComFoto = produtoBase({
+  slug: "regua-846",
+  nome: "Regua Uma Foto 846",
+  cores: [
+    cor("Green Plasticaria Alaranjado", "30"),
+    cor("Green Plasticaria Azul", "31", "https://cdn/azul.webp"),
+    cor("Green Plasticaria Verde", "32"),
+  ],
+  coresImpressaoMax: 1,
+  imagens: ["https://cdn/galeria.webp"],
 });
 // Tampa independente (ex.: 113GC): garrafa em cores padrao + tampa em Green Fibras.
 const tampaIndependente = produtoBase({
@@ -98,7 +126,9 @@ function renderCatalogo() {
     <CategoriasProvider categorias={[]}>
       <CartUIProvider>
         <CartProvider>
-          <CatalogoClient produtos={[simples, tampaIndependente, espelho, soCromia]} />
+          <CatalogoClient
+            produtos={[simples, variasCores, umaCorComFoto, tampaIndependente, espelho, soCromia]}
+          />
         </CartProvider>
       </CartUIProvider>
     </CategoriasProvider>,
@@ -145,7 +175,30 @@ describe("adicionar rapido no CARD do catalogo", () => {
     expect(lerCarrinho()).toHaveLength(0);
   });
 
-  it("produto simples: adiciona direto, com a configuracao de impressao e sem escolha feita", async () => {
+  it("produto com MAIS DE UMA cor escolhivel: o botao vira link 'Escolher cor' para a PDP", () => {
+    renderCatalogo();
+    const c = within(card(variasCores.nome));
+    const link = c.getByRole("link", { name: "Escolher cor" });
+    expect(link.getAttribute("href")).toBe("/produto/caneca-406");
+    expect(c.queryByRole("button", { name: /Adicionar/ })).toBeNull();
+    expect(lerCarrinho()).toHaveLength(0);
+  });
+
+  it("varias cores cadastradas mas so UMA com foto: adiciona direto com a cor que a PDP mostra", async () => {
+    renderCatalogo();
+    const c = within(card(umaCorComFoto.nome));
+    expect(c.queryByRole("link", { name: /Escolher cor/ })).toBeNull();
+    fireEvent.click(c.getByRole("button", { name: /Adicionar ao orçamento/ }));
+    await waitFor(() => expect(lerCarrinho()).toHaveLength(1));
+    const it0 = lerCarrinho()[0];
+    // Nao e a 1a do cadastro ("Alaranjado", sem foto e escondida na PDP).
+    expect(it0.corBase).toBe("Green Plasticaria Azul");
+    expect(it0.imagem).toBe("https://cdn/azul.webp");
+    expect(it0.coresImpressaoMax).toBe(1);
+    expect(it0.coresImpressao).toEqual([null]);
+  });
+
+  it("produto de uma cor: adiciona direto, com a configuracao de impressao e sem escolha feita", async () => {
     renderCatalogo();
     fireEvent.click(within(card(simples.nome)).getByRole("button", { name: /Adicionar ao orçamento/ }));
     await waitFor(() => expect(lerCarrinho()).toHaveLength(1));
@@ -187,7 +240,24 @@ describe("adicionar rapido no QUICKVIEW do catalogo", () => {
     expect(lerCarrinho()).toHaveLength(0);
   });
 
-  it("produto simples: adiciona direto com a configuracao de impressao", async () => {
+  it("produto com mais de uma cor escolhivel: o botao vira link 'Escolher cor' para a PDP", () => {
+    renderCatalogo();
+    const qv = abrirQuickview(variasCores.nome);
+    const link = qv.getByRole("link", { name: "Escolher cor" });
+    expect(link.getAttribute("href")).toBe("/produto/caneca-406");
+    expect(qv.queryByRole("button", { name: /Adicionar ao orçamento/ })).toBeNull();
+    expect(lerCarrinho()).toHaveLength(0);
+  });
+
+  it("uma cor escolhivel que nao e a 1a do cadastro: adiciona direto com ela", async () => {
+    renderCatalogo();
+    const qv = abrirQuickview(umaCorComFoto.nome);
+    fireEvent.click(qv.getByRole("button", { name: /Adicionar ao orçamento/ }));
+    await waitFor(() => expect(lerCarrinho()).toHaveLength(1));
+    expect(lerCarrinho()[0].corBase).toBe("Green Plasticaria Azul");
+  });
+
+  it("produto de uma cor: adiciona direto com a configuracao de impressao", async () => {
     renderCatalogo();
     const qv = abrirQuickview(simples.nome);
     fireEvent.click(qv.getByRole("button", { name: /Adicionar ao orçamento/ }));
