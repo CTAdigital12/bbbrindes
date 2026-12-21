@@ -308,12 +308,14 @@ export async function getProdutos(): Promise<Produto[]> {
 // Menor pedido minimo entre os produtos do site, para as frases gerais (faixa do
 // topo, em TODAS as paginas). Leitura propria e enxuta: pede ao Payload so os dois
 // campos necessarios (poucos KB), em vez de puxar a lista completa (varios MB) em
-// cada pagina so por causa de um numero.
+// cada pagina so por causa de um numero. Usa o select da REST API na forma
+// documentada (https://payloadcms.com/docs/queries/select): campo simples e
+// subcampo de grupo (canais.site), sem pedir o grupo inteiro.
 async function lerMenorMinimo(): Promise<number | null> {
   const docs = await payloadFind<Pick<ProdutoDoc, "canais" | "quantidadeMinima">>("produtos", {
     depth: 0,
     limit: 1000,
-    select: ["quantidadeMinima", "canais"],
+    select: ["quantidadeMinima", "canais.site"],
   });
   return menorMinimoDoSite(docs);
 }

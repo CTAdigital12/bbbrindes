@@ -197,9 +197,16 @@ describe("getMenorMinimoDoSite", () => {
     expect(chamadas).toHaveLength(1);
     const url = new URL(String(chamadas[0][0]));
     expect(url.pathname).toBe("/api/produtos");
-    expect(url.searchParams.get("select[quantidadeMinima]")).toBe("true");
-    expect(url.searchParams.get("select[canais]")).toBe("true");
     expect(url.searchParams.get("depth")).toBe("0");
+    // Trava a query string do select na forma documentada pelo Payload: campo
+    // simples e subcampo de grupo, nunca o grupo inteiro (select[canais]=true).
+    const chavesSelect = [...url.searchParams.keys()].filter((c) => c.startsWith("select"));
+    expect(chavesSelect).toEqual(["select[quantidadeMinima]", "select[canais][site]"]);
+    expect(url.searchParams.get("select[quantidadeMinima]")).toBe("true");
+    expect(url.searchParams.get("select[canais][site]")).toBe("true");
+    expect(url.searchParams.has("select[canais]")).toBe(false);
+    // Como vai na URL de verdade (colchetes codificados).
+    expect(url.search).toContain("select%5BquantidadeMinima%5D=true&select%5Bcanais%5D%5Bsite%5D=true");
     // So leitura: nunca manda metodo de escrita.
     expect((chamadas[0][1] as RequestInit | undefined)?.method).toBeUndefined();
   });
