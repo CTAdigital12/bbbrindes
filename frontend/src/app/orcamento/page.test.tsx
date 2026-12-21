@@ -845,6 +845,30 @@ describe("avisos de bloqueio: o cliente ve que o pedido NAO foi enviado", () => 
     within(falha).getByRole("link", { name: "Falar no WhatsApp" });
     expect(push).not.toHaveBeenCalled();
   });
+
+  it("escolha lembrada nao volta em outra faixa: depois de recarregar, a faixa redigitada pede a escolha e nada e enviado", async () => {
+    // Estado gravado por quem tinha 500/300/100 com 1/2/3 cores e apagou a 1a e a 3a.
+    semearCarrinho([copo({ qtds: [0, 300, 0], coresImpressao: [1, 2, 3], coresImpressaoMax: 3 })]);
+    const fetchMock = mockFetch();
+    renderPagina();
+    await screen.findByText("Copo 200");
+    // A faixa de 300 sobe para a 1a posicao com a propria escolha.
+    expect(campo("Copo 200: quantidade obrigatória").value).toBe("300");
+    expect(
+      (screen.getByLabelText("Cores de impressão para 300 unidades") as HTMLSelectElement).value,
+    ).toBe("2");
+
+    fireEvent.change(campo("Copo 200: quantidade opcional 2"), { target: { value: "100" } });
+    const novo = screen.getByLabelText("Cores de impressão para 100 unidades") as HTMLSelectElement;
+    // Nada de "3 cores" ja marcado: a escolha era de outra posicao.
+    expect(novo.value).toBe("");
+
+    preencherFormulario();
+    enviar();
+    await screen.findByText(RESUMO);
+    screen.getByText(/escolha as cores de impressão da faixa de 100 unidades/);
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
 });
 
 describe("carrinho antigo: saida de um clique", () => {

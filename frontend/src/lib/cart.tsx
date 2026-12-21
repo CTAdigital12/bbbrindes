@@ -189,17 +189,22 @@ export function normalizarItem(raw: ItemLegado): ItemOrcamento {
     n === 0 &&
     !ehSoCromia({ coresImpressaoMax, temCromia }) &&
     sanearEscolhaImpressao(ciBruto[i], coresImpressaoMax, temCromia) !== null;
-  // Ate a ultima faixa COM quantidade vale a regra de sempre: so entram as faixas
-  // positivas (os zeros do meio sao compactados). Depois dela, as faixas vazias so
-  // ficam ate a ultima LEMBRADA, na mesma ordem, pra escolha voltar quando o cliente
-  // redigitar a quantidade mesmo depois de recarregar a pagina. Faixa vazia nunca e
-  // enviada (o envio so monta linha com quantidade > 0).
-  const ultimaComQtd = brutas.reduce((u, { n }, k) => (n > 0 ? k : u), -1);
-  const ultimaLembrada = brutas.reduce((u, p, k) => (k > ultimaComQtd && lembrada(p) ? k : u), -1);
-  const pares = [
-    ...brutas.slice(0, ultimaComQtd + 1).filter(({ n }) => n > 0),
-    ...brutas.slice(ultimaComQtd + 1, ultimaLembrada + 1),
-  ].slice(0, 3);
+  // Regra de sempre: so entram as faixas COM quantidade, compactadas e no maximo 3
+  // (cada uma leva a propria escolha junto).
+  const positivas = brutas.filter(({ n }) => n > 0).slice(0, 3);
+  // A escolha lembrada so pode voltar na MESMA posicao de faixa em que foi feita. Se a
+  // compactacao mudou alguma faixa de lugar (havia faixa vazia antes de uma com
+  // quantidade), nenhuma faixa vazia e mantida: quem digitar ali de novo escolhe a
+  // impressao de novo. Mandar ao CRM uma escolha que o cliente fez para OUTRA faixa e
+  // pior do que pedir a escolha outra vez.
+  const semDeslocamento = positivas.every(({ i }, k) => i === k);
+  // Sem deslocamento, as faixas vazias logo depois das com quantidade ficam (ate a
+  // ultima LEMBRADA, dentro das 3 posicoes), cada uma na posicao original, pra escolha
+  // voltar quando o cliente redigitar a quantidade mesmo depois de recarregar a
+  // pagina. Faixa vazia nunca e enviada (o envio so monta linha com quantidade > 0).
+  const vazias = semDeslocamento ? brutas.slice(positivas.length, 3) : [];
+  const ultimaLembrada = vazias.reduce((u, p, k) => (lembrada(p) ? k : u), -1);
+  const pares = [...positivas, ...vazias.slice(0, ultimaLembrada + 1)];
   const qtds = pares.map(({ n }) => n);
   // Alinha coresImpressao a qtds: para cada faixa mantida, preserva a escolha salva
   // (inteiro 0..max) ou cai em null (nao escolhido). Item legado (sem o campo) vira
