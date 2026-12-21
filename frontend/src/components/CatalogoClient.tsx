@@ -266,7 +266,7 @@ export default function CatalogoClient({
         <h1>{titulo}</h1>
         <p>
           Brindes corporativos personalizados com a sua marca, fabricados no Brasil. Pedidos a
-          partir de 500 unidades.
+          partir de 50 unidades.
         </p>
       </div>
 

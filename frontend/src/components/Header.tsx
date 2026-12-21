@@ -35,7 +35,7 @@ const INST: { label: string; href: string }[] = [
 
 const PROMESSAS: { icon: string; texto: string }[] = [
   { icon: "building-factory-2", texto: "Fabrica propria ha 27 anos" },
-  { icon: "package", texto: "Pedidos a partir de 500 unidades" },
+  { icon: "package", texto: "Pedidos a partir de 50 unidades" },
   { icon: "truck-delivery", texto: "Entrega para todo o Brasil" },
   { icon: "certificate", texto: "Atoxidade certificada" },
 ];

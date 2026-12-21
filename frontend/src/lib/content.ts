@@ -466,7 +466,7 @@ function conteudoInstitucionalMock(): ConteudoInstitucional {
         "Atendemos empresas e revendedores em todo o país, com catálogo amplo, personalização da sua marca e compromisso com prazo e qualidade.",
       numeros: [
         { valor: "27 anos", rotulo: "de mercado" },
-        { valor: "500 un.", rotulo: "pedido mínimo" },
+        { valor: "50 un.", rotulo: "menor pedido mínimo" },
         { valor: "100%", rotulo: "produção nacional" },
         { valor: "5", rotulo: "certificações de qualidade" },
       ],
