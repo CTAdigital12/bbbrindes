@@ -191,3 +191,81 @@ export function listarPendencias(dados: {
   }
   return lista;
 }
+
+// ---------------------------------------------------------------------------
+// RASCUNHO DO FORMULARIO (sessionStorage): nome, empresa, e-mail e WhatsApp
+// sobrevivem a sair da /orcamento e voltar NA MESMA ABA (ex.: ir ate a pagina do
+// produto refazer um item). Antes a pessoa voltava e encontrava tudo em branco.
+//  - sessionStorage, nao localStorage: vale so para a aba e some quando ela fecha;
+//  - o ACEITE da Politica de Privacidade NAO e guardado: tem que ser marcado de novo;
+//  - e apagado quando o pedido e enviado com sucesso.
+// Nunca lanca: navegador sem storage (modo privado restrito) so perde o conforto.
+// ---------------------------------------------------------------------------
+export const CHAVE_RASCUNHO = "bbbrindes:orcamento-form";
+
+// Mesmo limite de caracteres dos campos na tela.
+const LIMITE: Record<CampoForm, number> = { nome: 80, empresa: 80, email: 120, telefone: 15 };
+
+function armazenamento(): Storage | null {
+  try {
+    return typeof window !== "undefined" ? window.sessionStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+// Le o rascunho salvo. null = nao ha nada aproveitavel (vazio, corrompido ou sem
+// storage). So devolve texto, cortado no limite de cada campo.
+export function lerRascunho(): FormOrcamento | null {
+  try {
+    const bruto = armazenamento()?.getItem(CHAVE_RASCUNHO);
+    if (!bruto) return null;
+    const dado = JSON.parse(bruto) as Partial<Record<CampoForm, unknown>> | null;
+    if (!dado || typeof dado !== "object") return null;
+    const texto = (c: CampoForm) => {
+      const v = dado[c];
+      return typeof v === "string" ? v.slice(0, LIMITE[c]) : "";
+    };
+    const form: FormOrcamento = {
+      nome: texto("nome"),
+      empresa: texto("empresa"),
+      telefone: texto("telefone"),
+      email: texto("email"),
+    };
+    return ORDEM_CAMPOS.some((c) => form[c] !== "") ? form : null;
+  } catch {
+    return null;
+  }
+}
+
+// Guarda SO os 4 campos (nunca o aceite nem o honeypot). Formulario todo vazio apaga
+// o rascunho, pra nao deixar chave vazia para tras.
+export function salvarRascunho(form: FormOrcamento): void {
+  try {
+    const s = armazenamento();
+    if (!s) return;
+    if (ORDEM_CAMPOS.every((c) => form[c] === "")) {
+      s.removeItem(CHAVE_RASCUNHO);
+      return;
+    }
+    s.setItem(
+      CHAVE_RASCUNHO,
+      JSON.stringify({
+        nome: form.nome,
+        empresa: form.empresa,
+        telefone: form.telefone,
+        email: form.email,
+      }),
+    );
+  } catch {
+    // sem storage (ou cota cheia): segue sem rascunho
+  }
+}
+
+export function limparRascunho(): void {
+  try {
+    armazenamento()?.removeItem(CHAVE_RASCUNHO);
+  } catch {
+    // sem storage: nada a limpar
+  }
+}

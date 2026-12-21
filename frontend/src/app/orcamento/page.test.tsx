@@ -105,6 +105,8 @@ const ITEM_TRAVA = /Este item trava o envio do pedido/;
 
 beforeEach(() => {
   window.localStorage.clear();
+  // O rascunho do formulario mora no sessionStorage: zera entre os testes.
+  window.sessionStorage.clear();
   push.mockClear();
 });
 // vitest.config nao liga globals, entao o auto-cleanup do testing-library nao roda:
@@ -968,5 +970,120 @@ describe("corpo do POST nao muda", () => {
         '"cor":"Garrafa amarelo · Tampa green fibras azul","corBase":"Amarelo","corAcessorio":"Green Fibras Azul","quantidade":100,"coresImpressao":1,"cromia":false,"codigoSite":"113GC"}],' +
         '"consentimento":true,"website":"","utm":{}}',
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// RASCUNHO DO FORMULARIO: nome, empresa, e-mail e WhatsApp sobrevivem a sair e
+// voltar para a /orcamento na mesma aba (sessionStorage). O aceite nunca.
+// ---------------------------------------------------------------------------
+describe("rascunho do formulario na mesma aba", () => {
+  const CHAVE = "bbbrindes:orcamento-form";
+  const item: Partial<ItemOrcamento> = {
+    produtoSlug: "copo-200",
+    nome: "Copo 200",
+    corBase: "Azul",
+    qtds: [100],
+    quantidadeMinima: 100,
+    coresImpressao: [1],
+    coresImpressaoMax: 2,
+  };
+  const valor = (rotulo: string) => (screen.getByLabelText(rotulo) as HTMLInputElement).value;
+
+  it("sair e voltar mantem os 4 campos; o aceite volta DESMARCADO e nao e guardado", async () => {
+    semearCarrinho([item]);
+    mockFetch();
+    const primeira = renderPagina();
+    await screen.findByText("Copo 200");
+    preencherFormulario();
+    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
+
+    // So os 4 campos vao para o sessionStorage (nem aceite, nem honeypot); nada no localStorage.
+    const salvo = JSON.parse(window.sessionStorage.getItem(CHAVE) ?? "null") as Record<string, unknown>;
+    expect(Object.keys(salvo).sort()).toEqual(["email", "empresa", "nome", "telefone"]);
+    expect(window.localStorage.getItem(CHAVE)).toBeNull();
+
+    // Sai da pagina (desmonta) e volta (monta de novo), como ir ate a PDP e voltar.
+    primeira.unmount();
+    renderPagina();
+    await screen.findByText("Copo 200");
+    await waitFor(() => expect(valor("Nome")).toBe("Fulano"));
+    expect(valor("Empresa")).toBe("ACME");
+    expect(valor("E-mail corporativo")).toBe("a@b.co");
+    expect(valor("WhatsApp")).toBe("(11) 99999-8888");
+    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+    // Voltar com os dados nao acusa nada antes de um clique.
+    expect(screen.queryByText(RESUMO)).toBeNull();
+  });
+
+  it("sem o aceite marcado de novo o envio continua travado", async () => {
+    semearCarrinho([item]);
+    const fetchMock = mockFetch();
+    const primeira = renderPagina();
+    await screen.findByText("Copo 200");
+    preencherFormulario();
+    primeira.unmount();
+    renderPagina();
+    await screen.findByText("Copo 200");
+    await waitFor(() => expect(valor("Nome")).toBe("Fulano"));
+    enviar();
+    const resumo = (await screen.findByText(RESUMO)).closest(".orc-resumo") as HTMLElement;
+    expect(within(resumo).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Marque o aceite da Política de Privacidade.",
+    ]);
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it("pedido enviado com sucesso apaga o rascunho", async () => {
+    semearCarrinho([item]);
+    const fetchMock = mockFetch();
+    renderPagina();
+    await screen.findByText("Copo 200");
+    preencherFormulario();
+    expect(window.sessionStorage.getItem(CHAVE)).not.toBeNull();
+    enviar();
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/orcamento/sucesso"));
+    expect(window.sessionStorage.getItem(CHAVE)).toBeNull();
+  });
+
+  it("corpo do POST depois de sair e voltar e IDENTICO ao de quem nunca saiu (mesma ordem de campos)", async () => {
+    const corpoCru = async (sairEVoltar: boolean) => {
+      window.localStorage.clear();
+      window.sessionStorage.clear();
+      semearCarrinho([item]);
+      const fetchMock = mockFetch();
+      let tela = renderPagina();
+      await screen.findByText("Copo 200");
+      preencherFormulario();
+      if (sairEVoltar) {
+        tela.unmount();
+        tela = renderPagina();
+        await screen.findByText("Copo 200");
+        await waitFor(() => expect(valor("Nome")).toBe("Fulano"));
+        fireEvent.click(screen.getByRole("checkbox"));
+      }
+      enviar();
+      await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+      const corpo = String(posts(fetchMock)[0]?.[1]?.body);
+      tela.unmount();
+      return corpo;
+    };
+    const direto = await corpoCru(false);
+    const voltando = await corpoCru(true);
+    expect(voltando).toBe(direto);
+    expect(direto.startsWith('{"solicitante":{"nome":"Fulano","empresa":"ACME","telefone":"(11) 99999-8888","email":"a@b.co"},"itens":[')).toBe(true);
+  });
+
+  it("envio que falha mantem o rascunho", async () => {
+    semearCarrinho([item]);
+    const fetchMock = mockFetch({ post: () => json({ ok: false, erro: "Tente de novo." }, 502) });
+    renderPagina();
+    await screen.findByText("Copo 200");
+    preencherFormulario();
+    enviar();
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+    await screen.findByText("Tente de novo.");
+    expect(window.sessionStorage.getItem(CHAVE)).not.toBeNull();
   });
 });

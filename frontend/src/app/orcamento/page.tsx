@@ -22,9 +22,12 @@ import {
   faixasSemCores,
   idAvisoItem,
   idQuantidade,
+  lerRascunho,
+  limparRascunho,
   listarPendencias,
   motivoRemover,
   primeiroCampoComErro,
+  salvarRascunho,
   semCorBase,
   temOutroItemValido,
   validarCampos,
@@ -98,6 +101,18 @@ export default function OrcamentoPage() {
     useCart();
   const router = useRouter();
   const [form, setForm] = useState<Form>({ nome: "", empresa: "", telefone: "", email: "" });
+  // Rascunho do formulario (sessionStorage): os 4 campos sobrevivem a sair e voltar
+  // na mesma aba. O aceite NAO entra: tem que ser marcado de novo. `rascunhoLido`
+  // evita gravar o formulario vazio por cima do rascunho antes de ele ser lido.
+  const [rascunhoLido, setRascunhoLido] = useState(false);
+  useEffect(() => {
+    const salvo = lerRascunho();
+    if (salvo) setForm(salvo);
+    setRascunhoLido(true);
+  }, []);
+  useEffect(() => {
+    if (rascunhoLido) salvarRascunho(form);
+  }, [form, rascunhoLido]);
   const [consentimento, setConsentimento] = useState(false);
   // Honeypot: campo escondido que humano nao preenche; se vier com valor, o
   // backend descarta sozinho. Fica no estado so para mandar no corpo.
@@ -343,6 +358,8 @@ export default function OrcamentoPage() {
         const resumo = { solicitante: form, itens: itensEnvio, total };
         window.localStorage.setItem("bbbrindes:ultimo-pedido", JSON.stringify(resumo));
         limpar();
+        // Pedido enviado: o rascunho do formulario nao e mais necessario.
+        limparRascunho();
         router.push("/orcamento/sucesso");
         return;
       }

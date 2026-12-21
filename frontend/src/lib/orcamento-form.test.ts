@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import type { ItemOrcamento } from "@/lib/cart";
 import {
   lerProdutoCadastro,
@@ -7,11 +7,15 @@ import {
   type Cadastro,
 } from "@/lib/validarCarrinho";
 import {
+  CHAVE_RASCUNHO,
   faixasSemCores,
+  lerRascunho,
+  limparRascunho,
   listarPendencias,
   motivoRemover,
   primeiroCampoComErro,
   rotuloDoItem,
+  salvarRascunho,
   semCorBase,
   temOutroItemValido,
   validarCampos,
@@ -297,5 +301,60 @@ describe("listarPendencias", () => {
     // O conjunto de casos cobre os dois lados (nao e um teste que so ve bloqueio).
     expect(passaram).toBeGreaterThan(5);
     expect(passaram).toBeLessThan(casos);
+  });
+});
+
+describe("rascunho do formulario (sessionStorage)", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+  });
+
+  it("salva e le de volta so os 4 campos, no sessionStorage", () => {
+    expect(lerRascunho()).toBeNull();
+    salvarRascunho(FORM_OK);
+    expect(lerRascunho()).toEqual(FORM_OK);
+    expect(Object.keys(JSON.parse(window.sessionStorage.getItem(CHAVE_RASCUNHO) ?? "{}")).sort()).toEqual([
+      "email",
+      "empresa",
+      "nome",
+      "telefone",
+    ]);
+    expect(window.localStorage.length).toBe(0);
+  });
+
+  it("nao guarda nada alem dos 4 campos, mesmo que o objeto traga mais", () => {
+    const comExtras = { ...FORM_OK, consentimento: true, website: "x" } as FormOrcamento;
+    salvarRascunho(comExtras);
+    const bruto = window.sessionStorage.getItem(CHAVE_RASCUNHO) ?? "";
+    expect(bruto).not.toMatch(/consentimento|website/);
+  });
+
+  it("formulario todo vazio apaga o rascunho; limparRascunho tambem", () => {
+    salvarRascunho(FORM_OK);
+    salvarRascunho({ nome: "", empresa: "", telefone: "", email: "" });
+    expect(window.sessionStorage.getItem(CHAVE_RASCUNHO)).toBeNull();
+    salvarRascunho(FORM_OK);
+    limparRascunho();
+    expect(lerRascunho()).toBeNull();
+  });
+
+  it("dado corrompido ou de tipo errado nunca quebra: vira vazio ou e cortado no limite", () => {
+    window.sessionStorage.setItem(CHAVE_RASCUNHO, "{nao e json");
+    expect(lerRascunho()).toBeNull();
+    window.sessionStorage.setItem(CHAVE_RASCUNHO, "null");
+    expect(lerRascunho()).toBeNull();
+    window.sessionStorage.setItem(CHAVE_RASCUNHO, JSON.stringify({ nome: 7, empresa: null, email: [] }));
+    expect(lerRascunho()).toBeNull();
+    window.sessionStorage.setItem(
+      CHAVE_RASCUNHO,
+      JSON.stringify({ nome: "N".repeat(300), empresa: 5, telefone: "1".repeat(40), email: "e".repeat(300) }),
+    );
+    expect(lerRascunho()).toEqual({
+      nome: "N".repeat(80),
+      empresa: "",
+      telefone: "1".repeat(15),
+      email: "e".repeat(120),
+    });
   });
 });
