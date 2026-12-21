@@ -94,6 +94,20 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     () => acessorioCores.filter((c) => !!imgSrc(c.imagem)),
     [acessorioCores],
   );
+  // A base e SELECIONAVEL quando o bloco esta ligado (naoPreencher = false) E tem
+  // cores. Nesse caso o cliente PRECISA escolher a cor da garrafa, mesmo que as
+  // cores nao tenham foto: antes, com base ligada sem foto, o seletor sumia e o
+  // item ia pro CRM com corBase null (e o RPA derrubava o pedido). A cor unica
+  // (naoPreencher = true) continua sem seletor.
+  const baseSelecionavel = !baseNaoPreencher && baseCores.length > 0;
+  // Cores oferecidas no seletor da base: as com foto quando existir alguma (troca a
+  // imagem ao clicar, comportamento atual, zero regressao); quando NENHUMA tem foto
+  // mas a base e selecionavel, caem TODAS as cores da base (o cliente escolhe pelo
+  // nome). Base nao selecionavel = lista vazia (nenhum seletor).
+  const baseCoresSelecao = useMemo(
+    () => (baseCoresComFoto.length > 0 ? baseCoresComFoto : baseSelecionavel ? baseCores : []),
+    [baseCoresComFoto, baseSelecionavel, baseCores],
+  );
 
   // Quantidade minima do pedido: vem do Payload por produto (quantidadeMinima),
   // com fallback em 100 para produtos sem o campo (edge de cadastro).
@@ -172,12 +186,20 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
 
   // Selecao inicial cai na 1a cor COM foto (a 1a bolinha que o site mostra), nao
   // na 1a cor do cadastro (que pode estar sem foto e, portanto, sem bolinha).
-  const [corBaseNome, setCorBaseNome] = useState(baseCoresComFoto[0]?.nome ?? "");
+  // Selecao inicial da garrafa: 1a cor base COM foto se houver; senao, com a base
+  // selecionavel (ligada + com cores), a 1a cor da base mesmo sem foto, pra nunca
+  // abrir sem cor de garrafa (corBase null). Base nao selecionavel fica "".
+  const [corBaseNome, setCorBaseNome] = useState(
+    baseCoresComFoto[0]?.nome ?? (baseSelecionavel ? baseCores[0]?.nome : undefined) ?? "",
+  );
   // Tampa (acessorio) ESPELHA a garrafa por padrao: comeca na MESMA cor da base.
   // Fallback na 1a cor de acessorio com foto so pro caso raro de produto sem cor
   // base com foto (ex.: 110G), em que a legenda/abertura se apoia no acessorio.
   const [corAcessorioNome, setCorAcessorioNome] = useState(
-    baseCoresComFoto[0]?.nome ?? acessorioCoresComFoto[0]?.nome ?? "",
+    baseCoresComFoto[0]?.nome ??
+      (baseSelecionavel ? baseCores[0]?.nome : undefined) ??
+      acessorioCoresComFoto[0]?.nome ??
+      "",
   );
   // A PDP abre JA na foto da 1a cor base com foto (a bolinha que nasce
   // selecionada), nao num slide generico. Inicializador preguicoso: roda uma vez,
@@ -231,6 +253,7 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const buyRef = useRef<HTMLDivElement>(null);
+  const baseSelRef = useRef<HTMLDivElement>(null);
   const qinRefs = useRef<(HTMLInputElement | null)[]>([]);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -442,6 +465,16 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   }
 
   function aoAdicionar() {
+    // Cor da garrafa (base) OBRIGATORIA quando a base esta ligada e tem cores (com
+    // ou sem foto). Cinto e suspensorio: com a pre-selecao acima isto raramente
+    // dispara, mas garante que o item NUNCA entre no carrinho com corBase vazio
+    // (corBase null derrubava o pedido inteiro no CRM). Produto de cor unica
+    // (baseNaoPreencher) ou sem cores de base nao exige nada.
+    if (baseSelecionavel && !corBaseNome) {
+      baseSelRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast(`Escolha a ${rotuloBase.toLowerCase()}`);
+      return;
+    }
     // 1o obrigatorio e >= minimo; 2o/3o opcionais mas, se preenchidos, >= minimo.
     const erros = qtdsNum.map((n, i) =>
       i === 0 ? n < minQtd : n > 0 && n < minQtd,
@@ -673,9 +706,14 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
           </p>
 
           <div className="blk">
-            {/* Seletor de cor BASE: so renderiza bolinha de cor COM foto (no front). */}
-            {baseCoresComFoto.length > 0 && !baseNaoPreencher && (
-              <div>
+            {/* Seletor de cor BASE (garrafa). Quando ha cor COM foto, mantem as
+                bolinhas atuais (clicar troca a imagem). Quando a base esta ligada
+                mas NENHUMA cor tem foto, cai nas opcoes por NOME (chips): o cliente
+                escolhe a garrafa pelo nome, com um ponto colorido quando ha hex. Isso
+                impede o item de sair sem cor de garrafa (corBase null no CRM).
+                baseNaoPreencher (cor unica) continua sem seletor. */}
+            {baseSelecionavel && baseCoresSelecao.length > 0 && (
+              <div ref={baseSelRef}>
                 <div className="lbl">
                   <span className="cn">
                     {rotuloBase}
@@ -685,24 +723,55 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
                       </>
                     ) : null}
                   </span>
-                  {baseCoresComFoto.length > 1 && <span>{baseCoresComFoto.length} cores</span>}
+                  {baseCoresSelecao.length > 1 && <span>{baseCoresSelecao.length} cores</span>}
                 </div>
-                <div
-                  className={`colors${baseCoresComFoto.length > 9 ? " sm" : ""}`}
-                  style={{ "--cols": gridCols(baseCoresComFoto.length) } as CSSProperties}
-                >
-                  {baseCoresComFoto.map((c) => (
-                    <button
-                      key={c.nome}
-                      type="button"
-                      className={c.nome === corBaseNome ? "on" : ""}
-                      style={{ background: c.hex }}
-                      onClick={() => escolherCorBase(c.nome)}
-                      aria-label={c.nome}
-                      aria-pressed={c.nome === corBaseNome}
-                    />
-                  ))}
-                </div>
+                {baseCoresComFoto.length > 0 ? (
+                  <div
+                    className={`colors${baseCoresComFoto.length > 9 ? " sm" : ""}`}
+                    style={{ "--cols": gridCols(baseCoresComFoto.length) } as CSSProperties}
+                  >
+                    {baseCoresComFoto.map((c) => (
+                      <button
+                        key={c.nome}
+                        type="button"
+                        className={c.nome === corBaseNome ? "on" : ""}
+                        style={{ background: c.hex }}
+                        onClick={() => escolherCorBase(c.nome)}
+                        aria-label={c.nome}
+                        aria-pressed={c.nome === corBaseNome}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  // Sem foto: opcoes por NOME. Chips legiveis (reusa .chip; selecao =
+                  // chip-deep). Ponto colorido so quando a cor tem hex.
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+                    {baseCoresSelecao.map((c) => (
+                      <button
+                        key={c.nome}
+                        type="button"
+                        className={`chip${c.nome === corBaseNome ? " chip-deep" : ""}`}
+                        onClick={() => escolherCorBase(c.nome)}
+                        aria-pressed={c.nome === corBaseNome}
+                      >
+                        {c.hex ? (
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              width: 14,
+                              height: 14,
+                              borderRadius: "50%",
+                              background: c.hex,
+                              boxShadow: "inset 0 0 0 1px rgba(0,0,0,.16)",
+                              flex: "none",
+                            }}
+                          />
+                        ) : null}
+                        {c.nome}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
