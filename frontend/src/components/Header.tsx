@@ -10,6 +10,7 @@ import type { Campanha } from "@/data/campanhas";
 import { imagemCampanha } from "@/lib/campanhas-vitrine";
 import { imgSrc } from "@/lib/asset";
 import type { SiteConfig } from "@/lib/types";
+import { formatarMinimo } from "@/lib/minimo";
 
 // Links de categoria da barra de navegacao (subconjunto curado, igual ao mockup
 // da Joy). Apontam pras rotas reais do App Router (/catalogo?categoria=slug).
@@ -33,14 +34,32 @@ const INST: { label: string; href: string }[] = [
   { label: "SAC", href: "/sac" },
 ];
 
-const PROMESSAS: { icon: string; texto: string }[] = [
-  { icon: "building-factory-2", texto: "Fabrica propria ha 27 anos" },
-  { icon: "package", texto: "Pedidos a partir de 50 unidades" },
-  { icon: "truck-delivery", texto: "Entrega para todo o Brasil" },
-  { icon: "certificate", texto: "Atoxidade certificada" },
-];
+// Faixa do topo. O numero do pedido minimo NAO fica escrito aqui: vem do cadastro
+// (menor quantidadeMinima entre os produtos do site, lido no build pelo layout).
+// Sem valor valido (API fora do ar, cadastro sem minimo) a frase sai sem numero.
+function promessas(menorMinimo: number | null | undefined): { icon: string; texto: string }[] {
+  const minimo = formatarMinimo(menorMinimo);
+  return [
+    { icon: "building-factory-2", texto: "Fabrica propria ha 27 anos" },
+    {
+      icon: "package",
+      texto: minimo ? `Pedidos a partir de ${minimo} unidades` : "Pedido minimo conforme o produto",
+    },
+    { icon: "truck-delivery", texto: "Entrega para todo o Brasil" },
+    { icon: "certificate", texto: "Atoxidade certificada" },
+  ];
+}
 
-export default function Header({ config, campanhas }: { config: SiteConfig; campanhas: Campanha[] }) {
+export default function Header({
+  config,
+  campanhas,
+  menorMinimo = null,
+}: {
+  config: SiteConfig;
+  campanhas: Campanha[];
+  // Menor pedido minimo do site (ver lib/minimo.ts). null = frase sem numero.
+  menorMinimo?: number | null;
+}) {
   const { totalProdutos } = useCart();
   const { abrir } = useCartUI();
   const router = useRouter();
@@ -85,7 +104,7 @@ export default function Header({ config, campanhas }: { config: SiteConfig; camp
       <div className="topbar">
         <div className="wrap">
           <div className="rot" aria-hidden="true">
-            {PROMESSAS.map((p) => (
+            {promessas(menorMinimo).map((p) => (
               <span key={p.texto}>
                 <Icon name={p.icon} />
                 {p.texto}

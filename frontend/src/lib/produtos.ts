@@ -10,6 +10,7 @@ import {
   produtosEcologicos as produtosEcologicosMock,
 } from "@/data/produtos";
 import { lexicalToPlainText, payloadFind } from "@/lib/payload";
+import { menorMinimoDoSite } from "@/lib/minimo";
 
 type CategoriaRef = { slug?: string; nome?: string } | number;
 type MediaRef = { url?: string } | number;
@@ -302,6 +303,45 @@ export async function getProdutos(): Promise<Produto[]> {
     // cai no mock abaixo
   }
   return produtosMock;
+}
+
+// Menor pedido minimo entre os produtos do site, para as frases gerais (faixa do
+// topo, em TODAS as paginas). Leitura propria e enxuta: pede ao Payload so os dois
+// campos necessarios (poucos KB), em vez de puxar a lista completa (varios MB) em
+// cada pagina so por causa de um numero. Usa o select da REST API na forma
+// documentada (https://payloadcms.com/docs/queries/select): campo simples e
+// subcampo de grupo (canais.site), sem pedir o grupo inteiro.
+async function lerMenorMinimo(): Promise<number | null> {
+  const docs = await payloadFind<Pick<ProdutoDoc, "canais" | "quantidadeMinima">>("produtos", {
+    depth: 0,
+    limit: 1000,
+    select: ["quantidadeMinima", "canais.site"],
+  });
+  return menorMinimoDoSite(docs);
+}
+
+// No build o layout roda uma vez por pagina; a leitura que deu certo fica guardada
+// e e reaproveitada pelas paginas seguintes do mesmo processo. Falha nao fica
+// guardada (a proxima pagina tenta de novo). Fora do build de producao (dev e
+// testes) le sempre, pra refletir o admin na hora.
+let memoMenorMinimo: Promise<number | null> | null = null;
+
+// Nunca lanca: se a API falhar devolve null e a frase sai sem numero. De proposito
+// NAO cai nos dados de exemplo (mock), pra nao mostrar um numero que nao veio do
+// cadastro.
+export async function getMenorMinimoDoSite(): Promise<number | null> {
+  const leitura = memoMenorMinimo ?? lerMenorMinimo();
+  if (process.env.NODE_ENV === "production" && memoMenorMinimo === null) {
+    memoMenorMinimo = leitura;
+    leitura.catch(() => {
+      if (memoMenorMinimo === leitura) memoMenorMinimo = null;
+    });
+  }
+  try {
+    return await leitura;
+  } catch {
+    return null;
+  }
 }
 
 // So os ecologicos, para a faixa "Brindes Ecologicos" da home. Deriva da lista

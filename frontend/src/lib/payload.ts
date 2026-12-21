@@ -12,6 +12,12 @@ type FindParams = {
   depth?: number;
   // Filtros crus do Payload, ex.: { "where[slug][equals]": "cantil-500ml" }.
   where?: Record<string, string>;
+  // Campos a devolver (select do Payload). Subcampo de grupo vai com ponto, ex.:
+  // ["quantidadeMinima", "canais.site"] vira select[quantidadeMinima]=true e
+  // select[canais][site]=true, a forma documentada pelo Payload para a REST API
+  // (https://payloadcms.com/docs/queries/select). Sem isso a API devolve o
+  // documento inteiro.
+  select?: string[];
   timeoutMs?: number;
 };
 
@@ -20,11 +26,12 @@ type FindParams = {
 // fallback.
 export async function payloadFind<T = Record<string, unknown>>(
   collection: string,
-  { limit = 100, sort, depth = 0, where, timeoutMs = 8000 }: FindParams = {},
+  { limit = 100, sort, depth = 0, where, select, timeoutMs = 8000 }: FindParams = {},
 ): Promise<T[]> {
   const qs = new URLSearchParams({ limit: String(limit), depth: String(depth) });
   if (sort) qs.set("sort", sort);
   for (const [chave, valor] of Object.entries(where ?? {})) qs.set(chave, valor);
+  for (const campo of select ?? []) qs.set(`select[${campo.split(".").join("][")}]`, "true");
 
   // Timeout para o build nao pendurar se o backend estiver lento/fora do ar.
   // 8s tolera o cold start do homolog (Railway/Supabase free) sem cair no mock a

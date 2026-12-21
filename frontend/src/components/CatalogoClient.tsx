@@ -13,6 +13,7 @@ import { useCartUI } from "@/lib/cart-ui";
 import { itemQuickAdd, rotuloIrParaPdp } from "@/lib/quickAdd";
 import { codigoCasaBusca, normalizarTexto, produtoCasaBusca } from "@/lib/busca";
 import { imgSrc } from "@/lib/asset";
+import { formatarMinimo, menorMinimoDoSite } from "@/lib/minimo";
 import { WA, nb } from "@/data/home-joy";
 import Icon from "@/components/Icon";
 import ProductCardJoy from "@/components/ProductCardJoy";
@@ -93,6 +94,14 @@ export default function CatalogoClient({
 
   const { adicionar } = useCart();
   const { abrir } = useCartUI();
+
+  // Frase do pedido minimo abaixo do titulo. O numero vem do cadastro: menor
+  // quantidadeMinima da lista COMPLETA do catalogo (nao da lista filtrada). Sem
+  // valor valido (ex.: dados de exemplo, que nao trazem minimo) sai sem numero.
+  const fraseMinimo = useMemo(() => {
+    const minimo = formatarMinimo(menorMinimoDoSite(produtos));
+    return minimo ? `Pedidos a partir de ${minimo} unidades.` : "Pedido mínimo conforme o produto.";
+  }, [produtos]);
 
   // Recarrega os filtros quando a querystring muda (busca do header, link de
   // categoria, "Limpar"). Alteracoes feitas na propria pagina nao mexem na URL.
@@ -265,8 +274,7 @@ export default function CatalogoClient({
       <div className="ptitle">
         <h1>{titulo}</h1>
         <p>
-          Brindes corporativos personalizados com a sua marca, fabricados no Brasil. Pedidos a
-          partir de 50 unidades.
+          {`Brindes corporativos personalizados com a sua marca, fabricados no Brasil. ${fraseMinimo}`}
         </p>
       </div>
 
