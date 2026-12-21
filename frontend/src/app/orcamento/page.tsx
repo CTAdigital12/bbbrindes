@@ -70,6 +70,9 @@ const fmt = (n: number) => n.toLocaleString("pt-BR");
 // Por quanto tempo uma consulta do cadastro vale antes de ser refeita no envio.
 const VALIDADE_CADASTRO_MS = 2 * 60 * 1000;
 
+// Respiro, em px, entre o pe do formulario preso na rolagem e a borda de baixo da tela.
+const FOLGA_PE_FORM = 16;
+
 // Leva a tela ate o elemento `id` (campo, seletor ou aviso de item) e poe o foco
 // nele, pra o cliente resolver a pendencia sem precisar procurar. No-op onde
 // scrollIntoView nao existe (teste/jsdom).
@@ -126,6 +129,8 @@ export default function OrcamentoPage() {
   // resumo e poe o foco (id em focoRef; null = foco no proprio resumo).
   const [bloqueios, setBloqueios] = useState(0);
   const focoRef = useRef<string | null>(null);
+  // O <form>, para medir a altura dele (ver "formulario preso pelo pe" mais abaixo).
+  const formRef = useRef<HTMLFormElement | null>(null);
   // Cadastro ATUAL dos produtos do carrinho (null = ainda nao consultado ou consulta
   // falhou: nesse caso nada e bloqueado por ele).
   const [cadastro, setCadastro] = useState<Cadastro | null>(null);
@@ -241,14 +246,70 @@ export default function OrcamentoPage() {
     }
   }, [bloqueios]);
 
-  // Falha do envio (rede ou recusa do backend): garante o aviso dentro da tela.
+  // FORMULARIO PRESO PELO PE. No desktop o formulario fica preso na rolagem (sticky,
+  // top 140px no CSS). Depois de uma tentativa de envio ele ganha uma caixa embaixo do
+  // botao ("Tudo certo agora" ou a falha do envio) e, em notebook, passa da altura da
+  // tela: preso pelo topo, o botao e a caixa ficavam abaixo da dobra e rolar nao
+  // resolvia (ele acompanha a rolagem). Entao, sem pendencias, medimos a altura dele e
+  // o CSS (.orc-form-pe) sobe o ponto em que ele se prende ate o PE caber na tela. Onde
+  // ele ja cabe nada muda (continua em 140px), e no celular ele nem e preso.
+  //
+  // A caixa "Tudo certo agora" ocupa o lugar da linha "Seus dados vao so para o time
+  // comercial" e e mais alta que ela. Essa diferenca (--orc-form-extra) vira margem
+  // negativa embaixo: o cartao cresce para baixo, por cima do respiro que ja existe
+  // antes do rodape, sem mudar a altura da pagina nem o ponto em que o formulario
+  // solta no fim da lista. Com isso o botao fica na MESMA posicao do formulario de
+  // sempre (ou mais alto) em qualquer ponto da rolagem.
+  const prenderPeloPe = itens.length > 0 && tentouEnviar && !bloqueado;
+  // Tudo resolvido depois de uma tentativa e nada em andamento: falta so clicar.
+  const tudoCerto = tentouEnviar && !bloqueado && !enviando && !erroEnvio;
+  const medirForm = useCallback(() => {
+    const el = formRef.current;
+    if (!el) return;
+    const pe = el.querySelector<HTMLElement>(".orc-pe");
+    const certo = pe?.querySelector<HTMLElement>(".orc-aviso.ok");
+    const linha = pe?.querySelector<HTMLElement>(".secure");
+    let extra = pe && certo && linha ? Math.max(0, pe.offsetHeight - linha.offsetHeight) : 0;
+    // O cartao nunca encosta no rodape: o que nao couber no respiro fica na altura normal.
+    const grade = el.parentElement;
+    const rodape = document.querySelector("footer");
+    if (extra > 0 && grade && rodape) {
+      const respiro =
+        rodape.getBoundingClientRect().top - grade.getBoundingClientRect().bottom - FOLGA_PE_FORM;
+      extra = Math.min(extra, Math.max(0, respiro));
+    }
+    // Arredonda para cima: o botao nunca fica acima de onde estaria no formulario de sempre.
+    el.style.setProperty("--orc-form-extra", `${Math.ceil(extra)}px`);
+    const livre = window.innerHeight - el.offsetHeight - FOLGA_PE_FORM;
+    el.style.setProperty("--orc-form-livre", `${Math.round(livre)}px`);
+  }, []);
+  useEffect(() => {
+    const el = formRef.current;
+    if (!prenderPeloPe || !el) return;
+    medirForm();
+    window.addEventListener("resize", medirForm);
+    // A altura muda quando a caixa de baixo aparece ou some (e com o texto dela).
+    const obs = typeof ResizeObserver === "function" ? new ResizeObserver(medirForm) : null;
+    obs?.observe(el);
+    return () => {
+      window.removeEventListener("resize", medirForm);
+      obs?.disconnect();
+      el.style.removeProperty("--orc-form-livre");
+      el.style.removeProperty("--orc-form-extra");
+    };
+  }, [prenderPeloPe, medirForm]);
+
+  // Falha do envio (rede ou recusa do backend): garante o aviso dentro da tela. Mede
+  // o formulario ANTES de rolar, ja com a caixa de falha: se ele esta preso, o pe sobe
+  // e a caixa aparece sem rolar; se nao esta, a rolagem abaixo traz a caixa.
   useEffect(() => {
     if (!erroEnvio) return;
+    medirForm();
     const el = document.getElementById("orc-falha");
     if (el && typeof el.scrollIntoView === "function") {
       el.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
-  }, [erroEnvio]);
+  }, [erroEnvio, medirForm]);
 
   async function enviar(ev: React.FormEvent) {
     ev.preventDefault();
@@ -632,10 +693,12 @@ export default function OrcamentoPage() {
         </div>
 
         {/* Com pendencias o formulario deixa de ser fixo na rolagem (.orc-form-livre):
-            com o resumo ele pode ficar mais alto que a tela, e fixo o botao ficaria
-            inalcancavel. */}
+            o resumo fica no topo dele e precisa ser alcancado rolando. Sem pendencias,
+            depois de uma tentativa, ele volta a ficar preso, mas pelo PE
+            (.orc-form-pe): botao e caixa de baixo sempre dentro da tela. */}
         <form
-          className={`form${bloqueado ? " orc-form-livre" : ""}`}
+          ref={formRef}
+          className={`form${bloqueado ? " orc-form-livre" : prenderPeloPe ? " orc-form-pe" : ""}`}
           onSubmit={enviar}
           noValidate
         >
@@ -669,12 +732,6 @@ export default function OrcamentoPage() {
                 </ul>
               </div>
             </div>
-          )}
-          {/* Tudo resolvido depois de um bloqueio: lembra que ainda falta clicar. */}
-          {tentouEnviar && !bloqueado && !enviando && !erroEnvio && (
-            <Aviso ok>
-              Tudo certo agora. Clique em <b>Enviar pedido de orçamento</b> para enviar.
-            </Aviso>
           )}
           <h3>Seus dados</h3>
           {/* Honeypot: fora do fluxo visual e do foco; humano nao enxerga nem
@@ -783,9 +840,27 @@ export default function OrcamentoPage() {
             </Aviso>
           )}
 
-          <div className="secure">
-            <Icon name="lock" />
-            Seus dados vão só para o time comercial da BB Brindes.
+          {/* PE DO FORMULARIO. Tudo resolvido depois de um bloqueio: a caixa verde lembra
+              que ainda falta clicar. Fica EMBAIXO do botao, no lugar da linha "Seus
+              dados vao so...", que continua ali guardando o espaco (as duas dividem a
+              mesma celula): assim o botao nao sai do lugar em relacao ao formulario de
+              sempre. Ver "formulario preso pelo pe". */}
+          <div className="orc-pe">
+            {tudoCerto && (
+              <Aviso ok>
+                <span>
+                  Tudo certo agora. Clique em <b>Enviar pedido de orçamento</b> para enviar.
+                </span>
+              </Aviso>
+            )}
+            <div
+              className="secure"
+              aria-hidden={tudoCerto || undefined}
+              style={tudoCerto ? { visibility: "hidden" } : undefined}
+            >
+              <Icon name="lock" />
+              Seus dados vão só para o time comercial da BB Brindes.
+            </div>
           </div>
         </form>
       </div>

@@ -687,6 +687,20 @@ h2.h{font-size:24px;letter-spacing:-.02em;font-weight:600;margin:0 0 16px}
 /* Com pendencias o formulario nao fica fixo na rolagem: com o resumo ele pode passar
    da altura da tela, e fixo o botao de enviar ficaria inalcancavel. */
 .form.orc-form-livre{position:static}
+/* Sem pendencias, depois de uma tentativa de envio, o formulario tem uma caixa embaixo
+   do botao ("Tudo certo agora" ou a falha do envio) e em notebook passa da altura da
+   tela. Ele continua preso na rolagem, mas pelo PE: a pagina mede a altura livre
+   (--orc-form-livre = altura da tela, menos a do formulario, menos a folga) e o ponto
+   em que ele se prende sobe ate botao e caixa caberem. Onde ja cabe, segue em 140px.
+   --orc-form-extra e o quanto a caixa "Tudo certo agora" passa da linha que ela cobre
+   (.orc-pe): vira margem negativa, pro cartao crescer para baixo sem mudar a altura
+   da pagina nem a posicao do botao. */
+.form.orc-form-pe{top:min(140px,var(--orc-form-livre,140px));margin-bottom:calc(-1 * var(--orc-form-extra,0px))}
+/* Pe do formulario: a caixa "Tudo certo agora" e a linha "Seus dados vao so..." dividem
+   a mesma celula (a linha fica invisivel guardando o espaco enquanto a caixa aparece).
+   align-items:start deixa cada uma com a propria altura: a pagina mede a diferenca. */
+.orc-pe{display:grid;align-items:start}
+.orc-pe > *{grid-area:1/1}
 .fld-erro{display:flex;gap:6px;align-items:flex-start;font-size:13px;line-height:1.4;font-weight:600;color:#9a4b00}
 .fld-erro .ic{width:16px;height:16px;color:#c9473f;margin-top:1px}
 /* Quantidade fora da regra (vazia na 1a faixa ou abaixo do minimo): borda de erro,

@@ -905,6 +905,73 @@ describe("avisos de bloqueio: o cliente ve que o pedido NAO foi enviado", () => 
       espia.mockRestore();
     }
   });
+
+  // Em notebook o formulario preso na rolagem pode ficar mais alto que a tela. As
+  // caixas que aparecem depois do clique ("Tudo certo agora" e a falha do envio)
+  // ficam EMBAIXO do botao, e o formulario passa a se prender pelo pe (classe
+  // .orc-form-pe + a altura livre medida), pra botao e caixa nunca sairem da tela.
+  it("corrigida a pendencia: 'Tudo certo agora' fica embaixo do botao e o formulario se prende pelo pe", async () => {
+    semearCarrinho([copo()]);
+    mockFetch();
+    renderPagina();
+    await screen.findByText("Copo 200");
+    const form = document.querySelector("form.form") as HTMLFormElement;
+    preencherFormulario();
+    fireEvent.change(campo("E-mail corporativo"), { target: { value: "teste@example" } });
+    // Antes do clique o formulario e o de sempre.
+    expect(form.className).toBe("form");
+    enviar();
+    await screen.findByText(RESUMO);
+    // Bloqueado: solto na rolagem, pro resumo do topo poder ser alcancado.
+    expect(form.classList.contains("orc-form-livre")).toBe(true);
+    expect(form.classList.contains("orc-form-pe")).toBe(false);
+
+    fireEvent.change(campo("E-mail corporativo"), { target: { value: "teste@example.invalid" } });
+    const certo = screen.getByText(/Tudo certo agora/).closest(".orc-aviso") as HTMLElement;
+    const botao = screen.getByRole("button", { name: /Enviar pedido de orçamento/i });
+    expect(botao.compareDocumentPosition(certo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // A caixa ocupa o lugar da linha "Seus dados vao so...", que fica guardando o espaco.
+    const linha = form.querySelector(".orc-pe > .secure") as HTMLElement;
+    expect(certo.parentElement).toBe(linha.parentElement);
+    expect(linha.style.visibility).toBe("hidden");
+    expect(form.classList.contains("orc-form-livre")).toBe(false);
+    expect(form.classList.contains("orc-form-pe")).toBe(true);
+    await waitFor(() =>
+      expect(form.style.getPropertyValue("--orc-form-livre")).toMatch(/^-?\d+px$/),
+    );
+    expect(form.style.getPropertyValue("--orc-form-extra")).toMatch(/^\d+px$/);
+
+    // Voltou a ter pendencia: solto de novo, sem a medida.
+    fireEvent.change(campo("E-mail corporativo"), { target: { value: "" } });
+    await screen.findByText(RESUMO);
+    expect(form.classList.contains("orc-form-livre")).toBe(true);
+    expect(form.classList.contains("orc-form-pe")).toBe(false);
+    await waitFor(() => expect(form.style.getPropertyValue("--orc-form-livre")).toBe(""));
+    expect(form.style.getPropertyValue("--orc-form-extra")).toBe("");
+    expect(linha.style.visibility).toBe("");
+  });
+
+  it("falha do envio: a caixa fica embaixo do botao e o formulario se prende pelo pe", async () => {
+    semearCarrinho([copo()]);
+    mockFetch({ post: () => json({ ok: false, erro: "Limite de pedidos atingido." }, 429) });
+    renderPagina();
+    await screen.findByText("Copo 200");
+    preencherFormulario();
+    enviar();
+    const falha = (await screen.findByText("Seu pedido NÃO foi enviado.")).closest(
+      ".orc-aviso",
+    ) as HTMLElement;
+    within(falha).getByText("Limite de pedidos atingido.");
+    const form = document.querySelector("form.form") as HTMLFormElement;
+    const botao = screen.getByRole("button", { name: /Enviar pedido de orçamento/i });
+    expect(botao.compareDocumentPosition(falha) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(form.classList.contains("orc-form-pe")).toBe(true);
+    expect(form.style.getPropertyValue("--orc-form-livre")).toMatch(/^-?\d+px$/);
+    // Com a falha na tela a caixa verde nao aparece junto, e a linha de baixo volta.
+    expect(screen.queryByText(/Tudo certo agora/)).toBeNull();
+    expect((form.querySelector(".orc-pe > .secure") as HTMLElement).style.visibility).toBe("");
+    expect(form.style.getPropertyValue("--orc-form-extra")).toBe("0px");
+  });
 });
 
 describe("carrinho antigo: saida de um clique", () => {
