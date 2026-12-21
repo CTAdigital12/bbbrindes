@@ -52,7 +52,7 @@ export type Cadastro = {
 
 export type ProblemaItem = {
   // "produto": o produto saiu do cadastro (so resta remover o item).
-  // "cores": as cores salvas nao batem com o cadastro (refazer o item na PDP).
+  // "cores": as cores salvas nao batem com o cadastro (remover; refazer na PDP).
   tipo: "produto" | "cores";
   mensagem: string;
 };
@@ -156,8 +156,11 @@ export async function buscarCadastro(slugs: string[]): Promise<Cadastro | null> 
 
 const MSG_PRODUTO =
   "Este produto não está mais disponível no site. Remova o item para enviar o pedido.";
+// O texto diz primeiro o que RESOLVE (remover): o item antigo trava o envio mesmo
+// depois de a pessoa refazer o produto, porque os dois ficam na lista. O botao de
+// remover e o caminho pra refazer ficam no aviso do item, na /orcamento.
 const MSG_CORES =
-  "Este item precisa ser atualizado: reabra o produto, escolha as cores de novo e remova este item antigo.";
+  "As cores salvas neste item não batem com o cadastro atual do produto. Remova este item para conseguir enviar.";
 
 const estaNaLista = (nome: string, lista: string[]): boolean => {
   const alvo = normalizarNomeCor(nome);

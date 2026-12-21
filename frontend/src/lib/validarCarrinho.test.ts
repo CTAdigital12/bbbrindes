@@ -121,7 +121,7 @@ describe("problemaDoItem", () => {
   it("caso real 113GC: tampa salva com a cor da garrafa (fora da paleta da tampa)", () => {
     const prob = problemaDoItem(item({ corAcessorio: "Preto" }), cad);
     expect(prob?.tipo).toBe("cores");
-    expect(prob?.mensagem).toMatch(/precisa ser atualizado/);
+    expect(prob?.mensagem).toMatch(/não batem com o cadastro atual do produto\. Remova este item/);
   });
 
   it("produto com acessorio ligado e item SEM cor de acessorio", () => {

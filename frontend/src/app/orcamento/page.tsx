@@ -4,15 +4,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  useCart,
-  somaQtds,
-  coresDoItem,
-  coresImprEfetiva,
-  CROMIA,
-  type ItemOrcamento,
-} from "@/lib/cart";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCart, somaQtds, coresDoItem, coresImprEfetiva, CROMIA } from "@/lib/cart";
 import {
   aplicarCadastro,
   buscarCadastro,
@@ -22,6 +15,21 @@ import {
   problemaQuantidade,
   type Cadastro,
 } from "@/lib/validarCarrinho";
+import {
+  ID_ACEITE,
+  ID_CAMPO,
+  ID_RESUMO,
+  faixasSemCores,
+  idAvisoItem,
+  idQuantidade,
+  listarPendencias,
+  motivoRemover,
+  primeiroCampoComErro,
+  semCorBase,
+  temOutroItemValido,
+  validarCampos,
+  type FormOrcamento,
+} from "@/lib/orcamento-form";
 import { imgSrc } from "@/lib/asset";
 import { WA } from "@/data/home-joy";
 import { mascaraTelefone } from "@/lib/mask";
@@ -42,46 +50,40 @@ import SeletorCoresImpressao from "@/components/SeletorCoresImpressao";
 // REDES DE SEGURANCA DO PEDIDO (um item errado derruba o pedido INTEIRO no CRM):
 //  - quantidade: item sem nenhuma faixa preenchida ou com faixa abaixo do minimo
 //    trava o envio (nunca mais vai quantidade 0);
-//  - cores de impressao: toda faixa com quantidade precisa de escolha (validarCores);
+//  - cores de impressao: toda faixa com quantidade precisa de escolha (faixasSemCores);
 //  - cadastro atual: os itens sao conferidos contra o cadastro AO VIVO do produto
 //    (lib/validarCarrinho). Item com cor que nao existe mais, sem a cor da tampa ou
 //    de produto removido fica marcado e trava o envio ate ser refeito ou removido.
 //    Se a consulta falhar, ninguem e bloqueado (falha aberta).
+//
+// NINGUEM PODE ACHAR QUE ENVIOU SEM TER ENVIADO: todo clique que nao envia mostra, no
+// topo do formulario, o resumo "Seu pedido ainda NAO foi enviado" com a lista do que
+// falta (cada linha leva ate o ponto a resolver) e a tela vai ate ele. Cada campo com
+// problema mostra o proprio texto de erro, e o item que trava o envio traz o botao de
+// remover no proprio aviso. As regras puras moram em lib/orcamento-form.
 
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 
 // Por quanto tempo uma consulta do cadastro vale antes de ser refeita no envio.
 const VALIDADE_CADASTRO_MS = 2 * 60 * 1000;
 
-// Faixas (item k, slot) com quantidade e SEM escolha de cores de impressao. Chave:
-// `${k}-${slot}`. So produto com impressao configuravel (numero de cores OU Cromia)
-// entra; sem nada disso a unica opcao e "Sem impressao" e nada trava.
-function faixasSemCores(lista: ItemOrcamento[]): Record<string, boolean> {
-  const e: Record<string, boolean> = {};
-  lista.forEach((it, k) => {
-    if ((it.coresImpressaoMax ?? 0) < 1 && !it.temCromia) return;
-    it.qtds.forEach((q, slot) => {
-      if (q > 0 && coresImprEfetiva(it, slot) === null) e[`${k}-${slot}`] = true;
-    });
-  });
-  return e;
-}
-
-// Leva a tela ate o item k da lista (o primeiro com problema), pra o cliente ver o
-// aviso sem precisar procurar. No-op onde scrollIntoView nao existe (teste/jsdom).
-function rolarAteItem(k: number) {
-  const el = typeof document !== "undefined" ? document.getElementById(`oi-${k}`) : null;
-  if (el && typeof el.scrollIntoView === "function") {
+// Leva a tela ate o elemento `id` (campo, seletor ou aviso de item) e poe o foco
+// nele, pra o cliente resolver a pendencia sem precisar procurar. No-op onde
+// scrollIntoView nao existe (teste/jsdom).
+function irPara(id: string) {
+  const el = typeof document !== "undefined" ? document.getElementById(id) : null;
+  if (!el) return;
+  if (typeof el.scrollIntoView === "function") {
     el.scrollIntoView({ behavior: "smooth", block: "center" });
   }
+  el.focus({ preventScroll: true });
 }
 
 // Base do backend (mesmo padrao de lib/payload.ts): em producao a var e inlinada
 // no build pelo deploy.yml (Railway); sem ela, cai no localhost do dev.
 const BACKEND = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:3001";
 
-type Form = { nome: string; empresa: string; telefone: string; email: string };
-type Erros = Partial<Record<keyof Form, boolean>>;
+type Form = FormOrcamento;
 
 // Passos "O que acontece depois" (steps() do mockup).
 const PASSOS: [string, string][] = [
@@ -96,20 +98,19 @@ export default function OrcamentoPage() {
     useCart();
   const router = useRouter();
   const [form, setForm] = useState<Form>({ nome: "", empresa: "", telefone: "", email: "" });
-  const [erros, setErros] = useState<Erros>({});
-  // Faixas (item k, slot) com quantidade e SEM escolha de cores de impressao, pra
-  // marcar o seletor em erro e travar o envio. Chave: `${k}-${slot}`.
-  const [errosCores, setErrosCores] = useState<Record<string, boolean>>({});
   const [consentimento, setConsentimento] = useState(false);
-  const [erroConsent, setErroConsent] = useState(false);
   // Honeypot: campo escondido que humano nao preenche; se vier com valor, o
   // backend descarta sozinho. Fica no estado so para mandar no corpo.
   const [website, setWebsite] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [erroEnvio, setErroEnvio] = useState<string | null>(null);
-  // Ja houve tentativa de envio: liga os avisos gerais (quantidade, item a atualizar)
-  // ao lado do botao. Os avisos por item aparecem sempre.
+  // Ja houve tentativa de envio: liga o resumo do que falta e os erros de campo, que
+  // dai em diante acompanham o que o cliente corrige. Os avisos por item aparecem sempre.
   const [tentouEnviar, setTentouEnviar] = useState(false);
+  // Conta os cliques que NAO enviaram. Cada um dispara o efeito que leva a tela ate o
+  // resumo e poe o foco (id em focoRef; null = foco no proprio resumo).
+  const [bloqueios, setBloqueios] = useState(0);
+  const focoRef = useRef<string | null>(null);
   // Cadastro ATUAL dos produtos do carrinho (null = ainda nao consultado ou consulta
   // falhou: nesse caso nada e bloqueado por ele).
   const [cadastro, setCadastro] = useState<Cadastro | null>(null);
@@ -163,93 +164,86 @@ export default function OrcamentoPage() {
   // Problemas por item (mesmo indice de `itens`), recalculados a cada render.
   const problemasCadastro = itens.map((it) => problemaDoItem(it, cadastro));
   const problemasQtd = itens.map((it) => problemaQuantidade(it));
-  const temProblemaCadastro = problemasCadastro.some(Boolean);
-  const temProblemaQtd = problemasQtd.some(Boolean);
+
+  // Depois da 1a tentativa de envio, os erros acompanham o estado atual (somem assim
+  // que o cliente corrige). Antes dela nada e marcado, pra nao acusar quem ainda esta
+  // preenchendo.
+  // Texto de erro de cada campo do formulario.
+  const erros = tentouEnviar ? validarCampos(form) : {};
+  // Faixas (item k, slot) com quantidade e SEM escolha de cores de impressao, pra
+  // marcar o seletor em erro. Chave: `${k}-${slot}`.
+  const errosCores = tentouEnviar ? faixasSemCores(itens) : {};
+  const erroConsent = tentouEnviar && !consentimento;
+  // Tudo o que trava o envio agora, em frases: e o conteudo do resumo.
+  const pendencias = tentouEnviar
+    ? listarPendencias({ form, consentimento, itens, cadastro })
+    : [];
+  const bloqueado = pendencias.length > 0;
 
   function setCampo<K extends keyof Form>(k: K, v: string) {
     setForm((f) => ({ ...f, [k]: v }));
   }
 
-  function validar(): boolean {
-    const e: Erros = {};
-    if (!form.nome.trim()) e.nome = true;
-    if (!form.empresa.trim()) e.empresa = true;
-    if (!form.telefone.trim()) e.telefone = true;
-    if (!form.email.trim() || !/^\S+@\S+\.\S+$/.test(form.email)) e.email = true;
-    setErros(e);
-    return Object.keys(e).length === 0;
+  // Um clique que NAO enviou: dispara o efeito abaixo. `idFoco` = campo do formulario
+  // que recebe o foco (o primeiro com problema); null = o foco vai para o resumo.
+  function sinalizarBloqueio(idFoco: string | null) {
+    focoRef.current = idFoco;
+    setBloqueios((n) => n + 1);
   }
 
-  // Toda faixa com quantidade > 0 precisa de uma escolha explicita de cores de
-  // impressao (so para produtos com impressao configuravel: numero de cores OU
-  // Cromia; sem nada disso a unica opcao e "Sem impressao" e nada trava). Marca as
-  // faixas sem escolha e devolve false se houver alguma, bloqueando o envio.
-  function validarCores(lista: ItemOrcamento[]): boolean {
-    const e = faixasSemCores(lista);
-    setErrosCores(e);
-    return Object.keys(e).length === 0;
-  }
-
-  // Indice do primeiro item da lista com algum problema que trava o envio (-1 = nenhum).
-  function primeiroItemComProblema(lista: ItemOrcamento[], cad: Cadastro | null): number {
-    const semCores = faixasSemCores(lista);
-    return lista.findIndex(
-      (it, k) =>
-        !!problemaDoItem(it, cad) ||
-        !!problemaQuantidade(it) ||
-        it.qtds.some((_, slot) => semCores[`${k}-${slot}`]),
-    );
-  }
-
-  // REDE DE SEGURANCA (heuristica): item com cor de acessorio (tampa) preenchida
-  // mas SEM cor de base (garrafa) e um composto que escapou sem a cor da garrafa
-  // (corBase null derrubava o pedido no CRM). O lugar certo e a PDP, que ja exige a
-  // cor da base; isto pega itens antigos salvos no localStorage antes do fix. O
-  // ItemOrcamento nao carrega a flag "base obrigatoria", por isso a heuristica (so
-  // acusa quando ha tampa mas falta garrafa, nunca produto de 1 seletor). Devolve
-  // false e manda o cliente reabrir o produto pra escolher a cor.
-  function validarCorBase(): boolean {
-    const faltando = itens.some((it) => it.corAcessorio && !it.corBase);
-    if (faltando) {
-      setErroEnvio(
-        "Um dos itens está sem a cor da base. Reabra o produto e escolha a cor antes de enviar.",
-      );
-      return false;
+  // Depois de um clique que nao enviou: poe o foco no primeiro campo com problema (ou
+  // no resumo) e garante o resumo "Seu pedido ainda NAO foi enviado" DENTRO da tela.
+  // Antes a pagina rolava ate o item e, no celular e no notebook, o aviso do
+  // formulario e o botao saiam da tela: a pessoa nao via que o pedido nao tinha ido.
+  useEffect(() => {
+    if (bloqueios === 0) return;
+    const resumo = document.getElementById(ID_RESUMO);
+    if (!resumo) return;
+    const campo = focoRef.current ? document.getElementById(focoRef.current) : null;
+    (campo ?? resumo).focus({ preventScroll: true });
+    // So rola se o resumo nao estiver inteiro na tela (abaixo do cabecalho fixo, cuja
+    // altura vem do scroll-margin-top do proprio resumo no CSS).
+    const r = resumo.getBoundingClientRect();
+    const topoLivre = parseFloat(window.getComputedStyle(resumo).scrollMarginTop) || 0;
+    const foraDaTela = r.top < topoLivre || r.bottom > window.innerHeight;
+    if (foraDaTela && typeof resumo.scrollIntoView === "function") {
+      resumo.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-    return true;
-  }
+  }, [bloqueios]);
 
-  // Grava a escolha de uma faixa e limpa o erro daquela faixa (se houver).
-  function escolherCores(k: number, slot: number, n: number) {
-    definirCoresImpressao(k, slot, n);
-    const key = `${k}-${slot}`;
-    setErrosCores((atual) => {
-      if (!atual[key]) return atual;
-      const rest = { ...atual };
-      delete rest[key];
-      return rest;
-    });
-  }
+  // Falha do envio (rede ou recusa do backend): garante o aviso dentro da tela.
+  useEffect(() => {
+    if (!erroEnvio) return;
+    const el = document.getElementById("orc-falha");
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [erroEnvio]);
 
   async function enviar(ev: React.FormEvent) {
     ev.preventDefault();
     if (itens.length === 0 || enviando) return;
     setTentouEnviar(true);
-    const camposOk = validar();
+    const errosCampos = validarCampos(form);
+    const camposOk = Object.keys(errosCampos).length === 0;
     // Trava obrigatoria: todo item precisa de quantidade (1a faixa no minimo do
     // produto; opcionais, se preenchidas, tambem). Nunca vai quantidade 0.
     const qtdOk = !itens.some((it) => problemaQuantidade(it));
     // Trava obrigatoria: nenhuma faixa com quantidade pode ir sem a escolha de cores
-    // de impressao (marca as faixas em erro).
-    const coresOk = validarCores(itens);
-    // Rede: nenhum composto pode ir sem a cor da base (garrafa).
-    const corBaseOk = validarCorBase();
+    // de impressao.
+    const coresOk = Object.keys(faixasSemCores(itens)).length === 0;
+    // Rede: nenhum composto pode ir sem a cor da base (garrafa). Pega item antigo
+    // salvo no localStorage antes do fix da PDP (ver semCorBase).
+    const corBaseOk = !itens.some(semCorBase);
     // Rede: item que o cadastro atual ja acusou (consulta feita ao abrir a pagina).
     const cadastroOk = !itens.some((it) => problemaDoItem(it, cadastro));
-    // LGPD obrigatorio: sem o aceite, bloqueia o envio e marca o checkbox.
-    if (!consentimento) setErroConsent(true);
-    if (!qtdOk || !coresOk || !cadastroOk) rolarAteItem(primeiroItemComProblema(itens, cadastro));
-    if (!camposOk || !consentimento || !qtdOk || !coresOk || !corBaseOk || !cadastroOk) return;
+    // LGPD obrigatorio: sem o aceite (consentimento) o envio tambem nao passa.
+    if (!camposOk || !consentimento || !qtdOk || !coresOk || !corBaseOk || !cadastroOk) {
+      // Nada foi enviado: mostra o resumo do que falta e leva a tela ate ele.
+      const campo = primeiroCampoComErro(errosCampos);
+      sinalizarBloqueio(campo ? ID_CAMPO[campo] : null);
+      return;
+    }
 
     setEnviando(true);
     setErroEnvio(null);
@@ -268,10 +262,12 @@ export default function OrcamentoPage() {
       atualizarItens((it) => aplicarCadastro(it, cad));
       const cadOk = !itensEnvio.some((it) => problemaDoItem(it, cad));
       const qtdOk2 = !itensEnvio.some((it) => problemaQuantidade(it));
-      const coresOk2 = validarCores(itensEnvio);
+      const coresOk2 = Object.keys(faixasSemCores(itensEnvio)).length === 0;
       if (!cadOk || !qtdOk2 || !coresOk2) {
-        rolarAteItem(primeiroItemComProblema(itensEnvio, cad));
+        // Nada foi enviado: o carrinho ja foi sincronizado acima, entao o resumo
+        // passa a listar o que o cadastro atual acusou.
         setEnviando(false);
+        sinalizarBloqueio(null);
         return;
       }
     }
@@ -305,7 +301,7 @@ export default function OrcamentoPage() {
           quantidade: q,
           // Numero de cores de impressao da faixa (0 = sem impressao). Quando a faixa
           // e Cromia nao ha numero de cores: coresImpressao vai null e cromia vai true.
-          // O envio so passa quando toda faixa tem escolha (validarCores); o `?? 0` e
+          // O envio so passa quando toda faixa tem escolha (faixasSemCores); o `?? 0` e
           // so rede de seguranca pras demais.
           coresImpressao: ehCromia ? null : efetiva ?? 0,
           cromia: ehCromia,
@@ -408,13 +404,19 @@ export default function OrcamentoPage() {
               const cores = coresDoItem(it);
               // Minimo POR PRODUTO (gravado no ADD); fallback 100 pra item antigo.
               const minItem = minimoDoItem(it);
+              // Item que precisa SAIR da lista pra o pedido poder ir: nao bate com o
+              // cadastro atual do produto (cor que nao existe mais, falta a cor da
+              // tampa, produto removido) ou esta sem a cor da base. Trava o envio.
+              const problemaCad = problemasCadastro[k];
+              const motivo = motivoRemover(it, cadastro);
+              // Ja existe na lista o mesmo produto em ordem (a pessoa refez o item pela
+              // pagina do produto): so falta remover este.
+              const jaRefeito = !!motivo && temOutroItemValido(itens, k, cadastro);
               // Mesma regra de minimo das 3 faixas: a 1a (obrigatoria) e qualquer
               // opcional preenchida precisam ser >= minItem. "vazio" = nenhuma faixa
-              // preenchida. Qualquer um dos dois TRAVA o envio.
-              const problemaQtd = problemasQtd[k];
-              // Item que nao bate com o cadastro atual do produto (cor que nao existe
-              // mais, falta a cor da tampa, produto removido): trava o envio.
-              const problemaCad = problemasCadastro[k];
+              // preenchida. Qualquer um dos dois TRAVA o envio. Em item que precisa
+              // sair o aviso de quantidade nao aparece: remover resolve tudo.
+              const problemaQtd = motivo ? null : problemasQtd[k];
               // Produto com impressao configuravel (numero de cores OU Cromia): define
               // se cada faixa ganha, ao lado do campo de quantidade, o dropdown de cores.
               const temImpr = (it.coresImpressaoMax ?? 0) >= 1 || !!it.temCromia;
@@ -456,35 +458,53 @@ export default function OrcamentoPage() {
                       {it.codigoSite ? `Cód. ${it.codigoSite} · ` : ""}
                       {cores ? `${cores} · ` : ""}personalização na proposta
                     </small>
-                    {problemaCad && (
-                      <div className="warn on" role="alert">
-                        {problemaCad.mensagem}
-                        {problemaCad.tipo === "cores" && (
-                          <>
-                            {" "}
-                            <Link
-                              href={`/produto/${it.produtoSlug}`}
-                              style={{ fontWeight: 700, textDecoration: "underline" }}
-                            >
-                              Reabrir o produto
+                    {motivo && (
+                      <Aviso id={idAvisoItem(k)} alerta>
+                        <b>Este item trava o envio do pedido.</b>
+                        <span>
+                          {problemaCad
+                            ? problemaCad.mensagem
+                            : "Este item está sem a cor da base. Remova este item para conseguir enviar."}{" "}
+                          {motivo === "produto"
+                            ? ""
+                            : jaRefeito
+                              ? "O mesmo produto já está na sua lista com as cores certas: é só remover este item antigo."
+                              : "Se ainda quiser o produto, escolha as cores de novo na página dele."}
+                        </span>
+                        <div className="orc-aviso-acoes">
+                          <button
+                            type="button"
+                            className="btn btn-deep btn-sm"
+                            onClick={() => remover(k)}
+                            aria-label={`Remover este item: ${it.nome}`}
+                          >
+                            <Icon name="trash" />
+                            Remover este item
+                          </button>
+                          {motivo !== "produto" && !jaRefeito && (
+                            // Um clique: tira o item antigo E leva pra pagina do produto.
+                            // Sem o remover, o item antigo ficava na lista travando o
+                            // envio mesmo depois de a pessoa refazer o produto.
+                            <Link href={`/produto/${it.produtoSlug}`} onClick={() => remover(k)}>
+                              Remover e escolher as cores de novo
                             </Link>
-                          </>
-                        )}
-                      </div>
+                          )}
+                        </div>
+                      </Aviso>
                     )}
                     {problemaQtd && (
-                      <div className="warn on" role={tentouEnviar ? "alert" : undefined}>
+                      <Aviso alerta={tentouEnviar}>
                         {problemaQtd === "vazio"
                           ? `Informe a quantidade deste item (mínimo de ${fmt(minItem)} unidades).`
                           : `Cada quantidade deve ser no mínimo ${fmt(minItem)} unidades.`}
-                      </div>
+                      </Aviso>
                     )}
                     {/* Faixas pareadas (estilo Mercado Livre): cada linha tem o campo de
                         quantidade e, alinhado ao lado, o dropdown de cores de impressao
                         daquela faixa. As faixas ficam empilhadas na vertical. O dropdown
                         so aparece quando a faixa tem quantidade E o produto aceita
                         impressao (numero de cores OU Cromia); faixa sem escolha fica
-                        marcada e trava o envio (validarCores). */}
+                        marcada e trava o envio (faixasSemCores). */}
                     <div className={`oi-faixas${temImpr ? " com-cores" : ""}`}>
                       {temImpr && (
                         <div className="oi-faixas-head" aria-hidden="true">
@@ -497,9 +517,13 @@ export default function OrcamentoPage() {
                         return (
                           <div className="oi-faixa" key={slot}>
                             <input
+                              id={idQuantidade(k, slot)}
                               inputMode="numeric"
                               value={it.qtds[slot] ? it.qtds[slot] : ""}
-                              placeholder={slot === 0 ? fmt(minItem) : "Opcional"}
+                              // Campo vazio nao pode parecer preenchido: o texto de
+                              // exemplo diz "mín. 100" (antes era so "100", igual a um
+                              // valor digitado).
+                              placeholder={slot === 0 ? `mín. ${fmt(minItem)}` : "Opcional"}
                               onChange={(e) =>
                                 alterarQuantidade(
                                   k,
@@ -520,7 +544,7 @@ export default function OrcamentoPage() {
                               <SeletorCoresImpressao
                                 max={it.coresImpressaoMax ?? 0}
                                 valor={coresImprEfetiva(it, slot)}
-                                onEscolher={(n) => escolherCores(k, slot, n)}
+                                onEscolher={(n) => definirCoresImpressao(k, slot, n)}
                                 qtd={q}
                                 erro={!!errosCores[`${k}-${slot}`]}
                                 compacto
@@ -562,7 +586,51 @@ export default function OrcamentoPage() {
           </section>
         </div>
 
-        <form className="form" onSubmit={enviar} noValidate>
+        {/* Com pendencias o formulario deixa de ser fixo na rolagem (.orc-form-livre):
+            com o resumo ele pode ficar mais alto que a tela, e fixo o botao ficaria
+            inalcancavel. */}
+        <form
+          className={`form${bloqueado ? " orc-form-livre" : ""}`}
+          onSubmit={enviar}
+          noValidate
+        >
+          {/* RESUMO DO BLOQUEIO: depois de um clique que nao enviou, diz com todas as
+              letras que o pedido NAO foi e lista o que falta. Cada linha leva ate o
+              ponto a resolver. Acompanha as correcoes (some linha a linha). */}
+          {bloqueado && (
+            <div id={ID_RESUMO} className="orc-aviso orc-resumo" role="alert" tabIndex={-1}>
+              <IconeAlerta />
+              <div className="orc-aviso-txt">
+                <b>Seu pedido ainda NÃO foi enviado.</b>
+                <span>
+                  {pendencias.length === 1
+                    ? "Falta resolver 1 ponto. Depois clique em enviar de novo:"
+                    : `Falta resolver ${pendencias.length} pontos. Depois clique em enviar de novo:`}
+                </span>
+                <ul>
+                  {pendencias.map((p) => (
+                    <li key={p.chave}>
+                      <a
+                        href={`#${p.alvo}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          irPara(p.alvo);
+                        }}
+                      >
+                        {p.texto}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+          {/* Tudo resolvido depois de um bloqueio: lembra que ainda falta clicar. */}
+          {tentouEnviar && !bloqueado && !enviando && !erroEnvio && (
+            <Aviso ok>
+              Tudo certo agora. Clique em <b>Enviar pedido de orçamento</b> para enviar.
+            </Aviso>
+          )}
           <h3>Seus dados</h3>
           {/* Honeypot: fora do fluxo visual e do foco; humano nao enxerga nem
               preenche. Se vier com valor, o backend descarta o envio. */}
@@ -579,7 +647,7 @@ export default function OrcamentoPage() {
             />
           </div>
           <Campo
-            id="f-nome"
+            id={ID_CAMPO.nome}
             label="Nome"
             autoComplete="name"
             maxLength={80}
@@ -588,7 +656,7 @@ export default function OrcamentoPage() {
             onChange={(v) => setCampo("nome", v)}
           />
           <Campo
-            id="f-empresa"
+            id={ID_CAMPO.empresa}
             label="Empresa"
             autoComplete="organization"
             maxLength={80}
@@ -597,7 +665,7 @@ export default function OrcamentoPage() {
             onChange={(v) => setCampo("empresa", v)}
           />
           <Campo
-            id="f-email"
+            id={ID_CAMPO.email}
             label="E-mail corporativo"
             tipo="email"
             autoComplete="email"
@@ -607,7 +675,7 @@ export default function OrcamentoPage() {
             onChange={(v) => setCampo("email", v)}
           />
           <Campo
-            id="f-tel"
+            id={ID_CAMPO.telefone}
             label="WhatsApp"
             inputMode="tel"
             autoComplete="tel"
@@ -632,14 +700,13 @@ export default function OrcamentoPage() {
             }}
           >
             <input
+              id={ID_ACEITE}
               type="checkbox"
               checked={consentimento}
               aria-invalid={erroConsent || undefined}
+              aria-describedby={erroConsent ? `${ID_ACEITE}-erro` : undefined}
               style={{ marginTop: 2, accentColor: "var(--deep)" }}
-              onChange={(e) => {
-                setConsentimento(e.target.checked);
-                if (e.target.checked) setErroConsent(false);
-              }}
+              onChange={(e) => setConsentimento(e.target.checked)}
             />
             <span>
               Li e aceito a{" "}
@@ -650,25 +717,9 @@ export default function OrcamentoPage() {
             </span>
           </label>
           {erroConsent && (
-            <div className="warn on" role="alert">
+            <div className="fld-erro" id={`${ID_ACEITE}-erro`}>
+              <IconeAlerta />
               Para enviar, marque o aceite da Política de Privacidade.
-            </div>
-          )}
-          {Object.keys(errosCores).length > 0 && (
-            <div className="warn on" role="alert">
-              Escolha o número de cores de impressão de cada faixa marcada na lista de itens.
-            </div>
-          )}
-          {tentouEnviar && temProblemaQtd && (
-            <div className="warn on" role="alert">
-              Revise as quantidades na lista de itens: todo item precisa de quantidade, no
-              mínimo do produto.
-            </div>
-          )}
-          {tentouEnviar && temProblemaCadastro && (
-            <div className="warn on" role="alert">
-              Há itens que precisam ser atualizados. Refaça ou remova os itens marcados na
-              lista para enviar.
             </div>
           )}
 
@@ -678,17 +729,13 @@ export default function OrcamentoPage() {
           </button>
 
           {erroEnvio && (
-            <div className="warn on" role="alert" style={{ marginTop: 10 }}>
-              {erroEnvio}{" "}
-              <a
-                href={WA}
-                target="_blank"
-                rel="noopener"
-                style={{ fontWeight: 700, textDecoration: "underline" }}
-              >
+            <Aviso id="orc-falha" alerta>
+              <b>Seu pedido NÃO foi enviado.</b>
+              <span>{erroEnvio}</span>
+              <a href={WA} target="_blank" rel="noopener">
                 Falar no WhatsApp
               </a>
-            </div>
+            </Aviso>
           )}
 
           <div className="secure">
@@ -701,9 +748,50 @@ export default function OrcamentoPage() {
   );
 }
 
-// Campo do formulario (.fld do mockup): label + input, marcando .err quando
-// invalido. O [required] fica no input para o A11y, mas a validacao real roda no
-// submit (noValidate), igual ao mockup.
+// Icone de alerta (triangulo com exclamacao, estilo Tabler como os demais). Fica
+// aqui porque components/Icon.tsx e gerado do mockup e nao traz um icone de alerta.
+function IconeAlerta() {
+  return (
+    <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 9v4" />
+      <path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z" />
+      <path d="M12 16h.01" />
+    </svg>
+  );
+}
+
+// Caixa de aviso da /orcamento (.orc-aviso no design-system.css): fundo, icone e
+// texto em tamanho legivel, no lugar do texto pequeno de antes. `alerta` anuncia
+// para leitor de tela (role="alert"); `ok` e a variante verde de "tudo certo". Com
+// `id` a caixa pode receber foco (e para onde o resumo leva).
+function Aviso({
+  id,
+  alerta,
+  ok,
+  children,
+}: {
+  id?: string;
+  alerta?: boolean;
+  ok?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      id={id}
+      className={`orc-aviso${ok ? " ok" : ""}`}
+      role={ok ? "status" : alerta ? "alert" : undefined}
+      tabIndex={id ? -1 : undefined}
+    >
+      {ok ? <Icon name="circle-check" /> : <IconeAlerta />}
+      <div className="orc-aviso-txt">{children}</div>
+    </div>
+  );
+}
+
+// Campo do formulario (.fld do mockup): label + input. Quando invalido marca .err e
+// mostra o TEXTO do erro logo abaixo, ligado ao input por aria-describedby. O
+// [required] fica no input para o A11y, mas a validacao real roda no submit
+// (noValidate), igual ao mockup.
 function Campo({
   id,
   label,
@@ -720,7 +808,8 @@ function Campo({
   id: string;
   label: string;
   valor: string;
-  erro?: boolean;
+  // Texto do erro do campo (undefined = campo ok).
+  erro?: string;
   tipo?: string;
   inputMode?: "numeric" | "tel" | "text" | "email";
   autoComplete?: string;
@@ -744,9 +833,16 @@ function Campo({
         placeholder={placeholder}
         maxLength={maxLength}
         className={erro ? "err" : undefined}
-        aria-invalid={erro || undefined}
+        aria-invalid={erro ? true : undefined}
+        aria-describedby={erro ? `${id}-erro` : undefined}
         onChange={(e) => onChange(mask ? mask(e.target.value) : e.target.value)}
       />
+      {erro && (
+        <div className="fld-erro" id={`${id}-erro`}>
+          <IconeAlerta />
+          {erro}
+        </div>
+      )}
     </div>
   );
 }
