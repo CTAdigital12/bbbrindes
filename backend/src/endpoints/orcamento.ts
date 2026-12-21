@@ -27,6 +27,20 @@ function excedeuLimite(ip: string): boolean {
 
 const ehTexto = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0
 
+// Recusa por quantidade invalida. O front (/orcamento) exibe o campo `erro` ao
+// cliente, entao este texto e contrato: nao mudar sem alinhar com o front.
+export const ERRO_QUANTIDADE_INVALIDA = 'Informe uma quantidade maior que zero em cada item.'
+
+// Quantidade valida = inteiro >= 1 depois da MESMA conversao que o
+// sanitizarItemLead aplica (Math.trunc(Number(...))). Invalidos: NaN, vazio ou
+// ausente, zero, negativo, fracao abaixo de 1 (0.5 trunca pra 0) e Infinity.
+// Decimal positivo segue valendo pela parte inteira (12.7 vale 12). Funcao pura,
+// exportada pra ser testada isolada.
+export function quantidadeValida(bruta: unknown): boolean {
+  const quantidade = Math.trunc(Number(bruta))
+  return Number.isInteger(quantidade) && quantidade >= 1
+}
+
 // Saneia UM item cru do carrinho no shape que o lead/CRM precisa, descartando
 // qualquer campo extra (ex.: imagem, quantidadeMinima). O backend nao confia no
 // cliente: so passa adiante o que esta nesta whitelist. `corBase`/`corAcessorio`
@@ -228,12 +242,23 @@ export const orcamentoEndpoint: Endpoint = {
       return json({ ok: false, erro: 'Dados invalidos.', campos }, 400)
     }
 
+    // Itens do pedido: os que tem nome (item sem nome sempre foi descartado), ate o
+    // teto de 100 pra limitar payload.
+    const itensDoPedido = itensBrutos.filter((i) => ehTexto(i?.nome)).slice(0, 100)
+
+    // Rede final da quantidade: se QUALQUER item tiver quantidade que nao seja um
+    // inteiro >= 1, recusa o pedido INTEIRO (400) pro cliente corrigir, em vez de
+    // descartar o item em silencio e seguir com os outros. Motivo: no n8n, item com
+    // quantidade <= 0 derruba a execucao sem alerta e o pedido nao vira card no CRM.
+    // Fica ANTES de qualquer efeito colateral: consulta ao cadastro
+    // (enriquecerItens), entrega ao n8n (entregarLead) e log de entrega.
+    if (itensDoPedido.some((i) => !quantidadeValida(i.quantidade))) {
+      return json({ ok: false, erro: ERRO_QUANTIDADE_INVALIDA, campos: ['itens'] }, 400)
+    }
+
     // Normaliza os itens: so o necessario pro lead, ignorando campos extras do
-    // carrinho (ex.: imagem). Teto de 100 itens pra limitar payload.
-    const itens: ItemLead[] = itensBrutos
-      .filter((i) => ehTexto(i?.nome) && Number.isFinite(Number(i?.quantidade)))
-      .slice(0, 100)
-      .map((i) => sanitizarItemLead(i))
+    // carrinho (ex.: imagem).
+    const itens: ItemLead[] = itensDoPedido.map((i) => sanitizarItemLead(i))
 
     if (itens.length === 0) {
       return json({ ok: false, erro: 'Dados invalidos.', campos: ['itens'] }, 400)
