@@ -11,6 +11,7 @@ import { produtos as produtosMock } from "@/data/produtos";
 import { useCart } from "@/lib/cart";
 import { useCartUI } from "@/lib/cart-ui";
 import { itemQuickAdd, rotuloIrParaPdp } from "@/lib/quickAdd";
+import { codigoCasaBusca, normalizarTexto, produtoCasaBusca } from "@/lib/busca";
 import { imgSrc } from "@/lib/asset";
 import { WA, nb } from "@/data/home-joy";
 import Icon from "@/components/Icon";
@@ -38,8 +39,6 @@ const MATERIAIS = ["Fibra natural", "Plastico", "Plastico reciclado"];
 // do generico "Catalogo", pra deixar claro que a vitrine esta na linha ecologica.
 const FAMILIA_ECO = ["green-plasticaria", "green-fibras", "medalhas-trofeus"];
 
-const norm = (s: string) =>
-  s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const toOrd = (v: string | null): Ord => (v === "novo" || v === "az" ? v : "rel");
 const ehNovo = (p: Produto) => (p.destaques ?? []).includes("lancamento");
 
@@ -48,7 +47,7 @@ const ehNovo = (p: Produto) => (p.destaques ?? []).includes("lancamento");
 // "fibra" (Green Fibras), senao plastico comum (PP, PS, PSAI, PEAD...). Produto
 // sem material fica fora dos tres.
 const bucketMaterial = (material: string): string => {
-  const m = norm(material);
+  const m = normalizarTexto(material);
   if (!m) return "";
   if (m.includes("recicl")) return "Plastico reciclado";
   if (m.includes("fibra")) return "Fibra natural";
@@ -168,7 +167,6 @@ export default function CatalogoClient({
   const contar = (pred: (p: Produto) => boolean) => produtos.filter(pred).length;
 
   const resultados = useMemo(() => {
-    const nq = norm(q);
     const lista = produtos.filter((p) => {
       if (campanhaSlug && !campanhaProdutos.has(p.slug)) return false;
       if (
@@ -178,15 +176,23 @@ export default function CatalogoClient({
         return false;
       if (facetas.material.length && !facetas.material.includes(bucketMaterial(p.material)))
         return false;
-      if (nq) {
-        const alvo = norm(`${p.nome} ${nomeCategoria(p.categoria)} ${p.descricao} ${p.material}`);
-        if (!alvo.includes(nq)) return false;
-      }
+      // Busca por texto (nome, categoria, descricao, material) OU pelo codigo do
+      // produto no site ("113GC", "113 gc", "233pb"). Regra em lib/busca.
+      if (!produtoCasaBusca(p, q, nomeCategoria)) return false;
       if (novo && !ehNovo(p)) return false;
       return true;
     });
     if (ord === "az") return [...lista].sort((a, b) => a.nome.localeCompare(b.nome));
     if (ord === "novo") return [...lista].sort((a, b) => Number(ehNovo(b)) - Number(ehNovo(a)));
+    // Ordem padrao: quem casou pelo CODIGO vem primeiro (quem digita "300" quer o
+    // produto 300 antes dos que so citam "300 mL" no nome). Ordenacao estavel: o
+    // resto segue na ordem de sempre, e busca por palavra nao muda de ordem.
+    if (q) {
+      return [...lista].sort(
+        (a, b) =>
+          Number(codigoCasaBusca(b.codigoSite, q)) - Number(codigoCasaBusca(a.codigoSite, q)),
+      );
+    }
     return lista;
   }, [produtos, facetas, q, novo, ord, nomeCategoria, campanhaSlug, campanhaProdutos]);
 
