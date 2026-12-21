@@ -2,15 +2,25 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { type CSSProperties, type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
-import type { Produto } from "@/lib/types";
+import {
+  type CSSProperties,
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { Produto, VariacaoCor } from "@/lib/types";
+import type { FotoComposta } from "@/lib/foto-composta";
 import { useCart } from "@/lib/cart";
 import { useCartUI } from "@/lib/cart-ui";
 import { useNomeCategoria } from "@/lib/categorias-context";
 import { WA, nb } from "@/data/home-joy";
 import { imgSrc } from "@/lib/asset";
-import { hexPorCodigo } from "@/lib/paleta";
+import { hexConhecido } from "@/lib/paleta";
 import Icon from "@/components/Icon";
+import PalcoComposto from "@/components/PalcoComposto";
 import SeletorCoresImpressao from "@/components/SeletorCoresImpressao";
 import Link from "next/link";
 
@@ -30,15 +40,74 @@ const fmt = (n: number) => n.toLocaleString("pt-BR");
 // linha, equilibrando as linhas quando ha muitas cores).
 const gridCols = (n: number) => (n > 9 ? Math.ceil(n / Math.ceil(n / 13)) : n);
 
-// Cor do swatch (bolinha/ponto) de uma cor de produto. A paleta oficial (codigos
-// 02..18) tem PRIORIDADE: esses codigos vem com hex vazio no dado e o mapper os
-// preenche com um cinza neutro, entao nao da pra confiar no `hex` pra saber se e a
-// cor real (a bolinha saia sempre "gelo"). hexPorCodigo so responde pros codigos
-// padrao e devolve undefined pro resto (Green Fibras 50..57, cromia 01, cores sem
-// codigo), que entao caem no proprio hex. Puro cosmetico: nao altera o dado que vai
-// pro CRM (o item carrega o NOME da cor, nunca o hex).
+// Cor do swatch (bolinha/ponto) de uma cor de produto. A paleta do site (lib/paleta,
+// por CODIGO) tem PRIORIDADE: muitos codigos vem com hex vazio no dado e o mapper os
+// preenche com um cinza neutro, entao nao da pra confiar so no `hex` (a bolinha saia
+// sempre "gelo"). Sem codigo no mapa, vale o hex proprio da cor; por ultimo o que
+// vier no dado (o cinza do mapper, pra cor COM foto e sem hex continuar com a
+// bolinha neutra de sempre). Puro cosmetico: nao altera o dado que vai pro CRM (o
+// item carrega o NOME da cor, nunca o hex).
 const corSwatchHex = (cor?: { codigo?: string; hex?: string }): string =>
-  (cor && (hexPorCodigo(cor.codigo) || cor.hex)) || "";
+  (cor && (hexConhecido(cor) ?? cor.hex)) || "";
+
+// BOLINHA PADRAO: toda cor com hex conhecido vira bolinha, tenha foto ou nao (o nome
+// fica no title/aria-label e no rotulo do seletor ao selecionar). Cor COM foto segue
+// bolinha como sempre foi. O chip com NOME escrito e o ultimo recurso: so pra cor sem
+// foto E sem hex nenhum (hoje, a "cromia digital" de 3 produtos).
+const viraBolinha = (cor: VariacaoCor): boolean => !!imgSrc(cor.imagem) || !!hexConhecido(cor);
+
+// Opcoes de um seletor de cor (garrafa ou tampa independente): as bolinhas no grid
+// padrao (.colors) e, quando sobra cor sem hex, os chips por nome logo abaixo.
+function OpcoesDeCor({
+  cores,
+  selecionada,
+  aoEscolher,
+}: {
+  cores: VariacaoCor[];
+  selecionada: string;
+  aoEscolher: (nome: string) => void;
+}) {
+  const bolinhas = cores.filter(viraBolinha);
+  const chips = cores.filter((c) => !viraBolinha(c));
+  return (
+    <>
+      {bolinhas.length > 0 && (
+        <div
+          className={`colors${bolinhas.length > 9 ? " sm" : ""}`}
+          style={{ "--cols": gridCols(bolinhas.length) } as CSSProperties}
+        >
+          {bolinhas.map((c) => (
+            <button
+              key={c.nome}
+              type="button"
+              className={c.nome === selecionada ? "on" : ""}
+              style={{ background: corSwatchHex(c) }}
+              onClick={() => aoEscolher(c.nome)}
+              aria-label={c.nome}
+              title={c.nome}
+              aria-pressed={c.nome === selecionada}
+            />
+          ))}
+        </div>
+      )}
+      {chips.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+          {chips.map((c) => (
+            <button
+              key={c.nome}
+              type="button"
+              className={`chip${c.nome === selecionada ? " chip-deep" : ""}`}
+              onClick={() => aoEscolher(c.nome)}
+              aria-pressed={c.nome === selecionada}
+            >
+              {c.nome}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
 
 // Slide do carrossel da PDP. A galeria entra nesta ordem: fotos (das cores)
 // primeiro, depois ambientada, depois dimensoes, depois o video por ultimo.
@@ -64,7 +133,15 @@ const SELO_SLIDE: Partial<Record<Slide["tipo"], string>> = {
   video: "Vídeo",
 };
 
-export default function ProdutoView({ produto }: { produto: Produto }) {
+export default function ProdutoView({
+  produto,
+  fotoComposta,
+}: {
+  produto: Produto;
+  // Foto composta (corpo do irmao + tampa do produto), so nos 10 squeezes/cantis
+  // Green Fibras medidos. Vem do build (page.tsx); ausente = PDP como sempre foi.
+  fotoComposta?: FotoComposta;
+}) {
   const { adicionar } = useCart();
   const { abrir } = useCartUI();
   const nomeCategoria = useNomeCategoria();
@@ -131,8 +208,8 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   const baseSelecionavel = !baseNaoPreencher && baseCores.length > 0;
   // Cores oferecidas no seletor da base: as com foto quando existir alguma (troca a
   // imagem ao clicar, comportamento atual, zero regressao); quando NENHUMA tem foto
-  // mas a base e selecionavel, caem TODAS as cores da base (o cliente escolhe pelo
-  // nome). Base nao selecionavel = lista vazia (nenhum seletor).
+  // mas a base e selecionavel, caem TODAS as cores da base (bolinha pra quem tem hex
+  // conhecido, chip com nome pro resto). Base nao selecionavel = lista vazia.
   const baseCoresSelecao = useMemo(
     () => (baseCoresComFoto.length > 0 ? baseCoresComFoto : baseSelecionavel ? baseCores : []),
     [baseCoresComFoto, baseSelecionavel, baseCores],
@@ -141,8 +218,8 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   // Cores oferecidas no seletor da TAMPA quando ela e independente (ver
   // tampaIndependente): as proprias cores do bloco acessorio (nao o espelho).
   // Prioriza as COM foto (viram bolinhas que trocam a imagem); sem nenhuma foto,
-  // caem todas (chips por nome), coerente com o seletor da base. Vazio quando a
-  // tampa espelha a garrafa (caminho atual via opcoesTampa, inalterado).
+  // caem todas (bolinha pelo hex, chip so sem hex), coerente com o seletor da base.
+  // Vazio quando a tampa espelha a garrafa (caminho atual via opcoesTampa, inalterado).
   const acessorioCoresSelecao = useMemo(
     () =>
       !tampaIndependente
@@ -298,8 +375,18 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   const [sbOn, setSbOn] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
 
+  // Fotos de corpo (do irmao) que falharam ao carregar: a composicao daquela cor
+  // desliga e a PDP volta pra foto normal.
+  const [corposFalhos, setCorposFalhos] = useState<string[]>([]);
+
   const stageRef = useRef<HTMLDivElement>(null);
-  const imgRef = useRef<HTMLImageElement>(null);
+  // Elemento que recebe o zoom do palco: o <img id="mimg"> ou, na foto composta, o
+  // conjunto das duas camadas (#mcomp).
+  const zoomRef = useRef<HTMLElement | null>(null);
+  const refZoom = useCallback((el: HTMLElement | null) => {
+    zoomRef.current = el;
+  }, []);
+  const corposPreCarregados = useRef(false);
   const buyRef = useRef<HTMLDivElement>(null);
   const baseSelRef = useRef<HTMLDivElement>(null);
   const qinRefs = useRef<(HTMLInputElement | null)[]>([]);
@@ -323,6 +410,45 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
           ? " dim"
           : "";
   const seloAtual = slideAtual ? SELO_SLIDE[slideAtual.tipo] : undefined;
+
+  // FOTO COMPOSTA: vale quando o slide atual e uma foto de TAMPA medida E existe foto
+  // de corpo (do irmao) pra cor de garrafa escolhida. Ai o palco mostra as duas fotos
+  // em camadas (garrafa na cor escolhida + a tampa do slide). Faltou qualquer uma das
+  // duas, ou a foto de corpo falhou ao carregar: cai no <img> unico de sempre.
+  const tampasCompostas = useMemo(
+    () => new Set((fotoComposta?.tampas ?? []).map((t) => imgSrc(t))),
+    [fotoComposta],
+  );
+  const slideFotoSrc = slideAtual?.tipo === "foto" ? slideAtual.src : "";
+  const slideEhTampaComposta = !!slideFotoSrc && tampasCompostas.has(slideFotoSrc);
+  const corpoDaCor = (nome: string) =>
+    fotoComposta && Object.prototype.hasOwnProperty.call(fotoComposta.corpos, nome)
+      ? fotoComposta.corpos[nome]
+      : undefined;
+  const corpoComposto =
+    tampaIndependente && slideEhTampaComposta ? corpoDaCor(corBaseNome) : undefined;
+  const corpoCompostoSrc = corpoComposto ? imgSrc(corpoComposto.src) : "";
+  const compostaAtiva =
+    !!fotoComposta &&
+    !!corpoComposto &&
+    !!corpoCompostoSrc &&
+    !corposFalhos.includes(corpoCompostoSrc);
+
+  // LEGENDA DUPLA (tampa independente): diz, parte por parte, se a foto do palco
+  // mostra a cor escolhida. A garrafa aparece quando a foto e composta ou e a foto da
+  // propria cor de garrafa; a tampa, quando o slide e a foto da cor de tampa
+  // escolhida. Parte com UMA cor so nao tem o que errar (toda foto do produto e
+  // daquela cor). So avisa em slide de FOTO: ambientada, medidas e video ja tem selo.
+  const fotoBaseSel = imgSrc(baseCores.find((c) => c.nome === corBaseNome)?.imagem);
+  const fotoAcessorioSel = imgSrc(
+    acessorioCores.find((c) => c.nome === corAcessorioNome)?.imagem,
+  );
+  const baseNaFoto =
+    compostaAtiva || baseCores.length === 1 || (!!fotoBaseSel && slideFotoSrc === fotoBaseSel);
+  const acessorioNaFoto =
+    acessorioCores.length === 1 || (!!fotoAcessorioSel && slideFotoSrc === fotoAcessorioSel);
+  const baseForaDaFoto = !!slideFotoSrc && !baseNaFoto;
+  const acessorioForaDaFoto = !!slideFotoSrc && !acessorioNaFoto;
 
   // Flags da estante (.fl): Novo (lancamento), Livre de BPA (selo/atoxidade),
   // Uso permanente e Reciclavel. Espelha o bloco .fl do produto() do mockup.
@@ -373,19 +499,20 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
   }
 
   // Zoom no mousemove sobre a .stage (scale 1.6 com origem no cursor), igual ao
-  // mockup. Nao aplica em slide de video. Mexe direto no style do <img> via ref.
+  // mockup. Nao aplica em slide de video. Mexe direto no style do elemento do palco
+  // via ref: o <img> ou, na foto composta, o conjunto das duas camadas (ampliam juntas).
   function aoMover(e: MouseEvent<HTMLDivElement>) {
     // Zoom so nas fotos de produto (ambientada/dimensoes/video nao ampliam, como no mock).
     if (slideAtual?.tipo !== "foto") return;
     const st = stageRef.current;
-    const im = imgRef.current;
+    const im = zoomRef.current;
     if (!st || !im) return;
     const r = st.getBoundingClientRect();
     im.style.transformOrigin = `${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`;
     im.style.transform = "scale(1.6)";
   }
   function aoSair() {
-    if (imgRef.current) imgRef.current.style.transform = "";
+    if (zoomRef.current) zoomRef.current.style.transform = "";
   }
 
   // Navega ate um slide (dimensoes/video) no mesmo carrossel; no mobile leva o
@@ -420,6 +547,23 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
     // Clicar numa cor com foto propria navega ate o slide daquela cor no carrossel.
     const base = baseCores.find((c) => c.nome === nome);
     irParaFoto(base?.imagem);
+    // FOTO COMPOSTA: a garrafa nao tem foto propria, quem mostra a cor e a composicao
+    // em cima da foto da tampa. Se o palco esta em outro slide (medidas, video, foto
+    // extra), volta pra foto da tampa escolhida pra cor nova aparecer.
+    if (tampaIndependente && corpoDaCor(nome) && !slideEhTampaComposta) {
+      irParaFoto(acessorioCores.find((c) => c.nome === corAcessorioNome)?.imagem);
+    }
+  }
+
+  // Baixa as fotos de corpo (do irmao) em segundo plano na 1a vez que o cliente chega
+  // no seletor da garrafa, pra troca de cor na foto composta sair sem espera.
+  function preCarregarCorpos() {
+    if (corposPreCarregados.current || !fotoComposta) return;
+    corposPreCarregados.current = true;
+    for (const corpo of Object.values(fotoComposta.corpos)) {
+      const im = new Image();
+      im.src = imgSrc(corpo.src);
+    }
   }
 
   function escolherCorAcessorio(nome: string) {
@@ -691,8 +835,22 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
                   allowFullScreen
                 />
               </div>
+            ) : slideAtual && compostaAtiva && fotoComposta && corpoComposto ? (
+              <PalcoComposto
+                composta={fotoComposta}
+                tampaSrc={slideAtual.src}
+                corpoSrc={corpoCompostoSrc}
+                ret={corpoComposto.ret}
+                alt={`${produto.nome} (${rotuloBase}: ${corBaseNome})`}
+                refZoom={refZoom}
+                aoFalharCorpo={() =>
+                  setCorposFalhos((a) =>
+                    a.includes(corpoCompostoSrc) ? a : [...a, corpoCompostoSrc],
+                  )
+                }
+              />
             ) : slideAtual ? (
-              <img id="mimg" ref={imgRef} src={slideAtual.src} alt={produto.nome} />
+              <img id="mimg" ref={refZoom} src={slideAtual.src} alt={produto.nome} />
             ) : null}
             <div className="fl">
               {novo && <span className="chip chip-orange">Novo</span>}
@@ -729,10 +887,42 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
             {seloAtual && <span className="gcap">{seloAtual}</span>}
           </div>
 
-          {/* Nome da cor em destaque, logo abaixo da foto (E2). A base manda quando
-              tem foto (base-only e produtos com foto nos dois); quando SO o acessorio
-              tem foto (ex.: 110G), a legenda mostra a cor de acessorio selecionada. */}
-          {baseCoresComFoto.length > 0 ? (
+          {/* Nome da cor em destaque, logo abaixo da foto (E2). Produto simples e
+              espelho (inalterado): a base manda quando tem foto; quando SO o acessorio
+              tem foto, a legenda mostra a cor de acessorio selecionada. */}
+          {tampaIndependente ? (
+            // LEGENDA DUPLA (tampa independente): as duas cores escolhidas, uma por
+            // linha, com os rotulos do produto. Quando a foto nao mostra a cor de uma
+            // das partes, a linha avisa: o cliente nao confunde a foto com o pedido.
+            <div className="corcap duo" aria-live="polite">
+              {baseSelecionavel && corBaseNome ? (
+                <div className="ln">
+                  <span className="dot" style={{ background: corHex }} />
+                  <span className="k">{rotuloBase}</span>
+                  <span className="vv">
+                    <span className="v">{corBaseNome}</span>
+                    {baseForaDaFoto && <span className="fora">não aparece na foto</span>}
+                  </span>
+                </div>
+              ) : null}
+              {corAcessorioNome ? (
+                <div className="ln">
+                  <span className="dot" style={{ background: corAcessorioHex }} />
+                  <span className="k">{rotuloAcessorio}</span>
+                  <span className="vv">
+                    <span className="v">{corAcessorioNome}</span>
+                    {acessorioForaDaFoto && <span className="fora">não aparece na foto</span>}
+                  </span>
+                </div>
+              ) : null}
+              {((baseSelecionavel && !!corBaseNome && baseForaDaFoto) ||
+                (!!corAcessorioNome && acessorioForaDaFoto)) && (
+                <div className="nota">
+                  Foto ilustrativa. O pedido segue com as cores escolhidas.
+                </div>
+              )}
+            </div>
+          ) : baseCoresComFoto.length > 0 ? (
             <div className="corcap" aria-live="polite">
               <span className="dot" style={{ background: corHex }} />
               <span className="k">{rotuloBase}</span>
@@ -788,12 +978,12 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
           <div className="blk">
             {/* Seletor de cor BASE (garrafa). Quando ha cor COM foto, mantem as
                 bolinhas atuais (clicar troca a imagem). Quando a base esta ligada
-                mas NENHUMA cor tem foto, cai nas opcoes por NOME (chips): o cliente
-                escolhe a garrafa pelo nome, com um ponto colorido quando ha hex. Isso
-                impede o item de sair sem cor de garrafa (corBase null no CRM).
+                mas NENHUMA cor tem foto, o cliente ainda PRECISA escolher a garrafa
+                (senao o item sai com corBase null no CRM): toda cor com hex conhecido
+                vira a bolinha padrao e so a cor sem hex nenhum cai no chip com nome.
                 baseNaoPreencher (cor unica) continua sem seletor. */}
             {baseSelecionavel && baseCoresSelecao.length > 0 && (
-              <div ref={baseSelRef}>
+              <div ref={baseSelRef} onPointerEnter={preCarregarCorpos} onFocus={preCarregarCorpos}>
                 <div className="lbl">
                   <span className="cn">
                     {rotuloBase}
@@ -805,54 +995,11 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
                   </span>
                   {baseCoresSelecao.length > 1 && <span>{baseCoresSelecao.length} cores</span>}
                 </div>
-                {baseCoresComFoto.length > 0 ? (
-                  <div
-                    className={`colors${baseCoresComFoto.length > 9 ? " sm" : ""}`}
-                    style={{ "--cols": gridCols(baseCoresComFoto.length) } as CSSProperties}
-                  >
-                    {baseCoresComFoto.map((c) => (
-                      <button
-                        key={c.nome}
-                        type="button"
-                        className={c.nome === corBaseNome ? "on" : ""}
-                        style={{ background: corSwatchHex(c) }}
-                        onClick={() => escolherCorBase(c.nome)}
-                        aria-label={c.nome}
-                        aria-pressed={c.nome === corBaseNome}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  // Sem foto: opcoes por NOME. Chips legiveis (reusa .chip; selecao =
-                  // chip-deep). Ponto colorido pela paleta oficial (codigo) ou hex da
-                  // cor; so fica sem ponto quando nao ha nenhum dos dois.
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
-                    {baseCoresSelecao.map((c) => (
-                      <button
-                        key={c.nome}
-                        type="button"
-                        className={`chip${c.nome === corBaseNome ? " chip-deep" : ""}`}
-                        onClick={() => escolherCorBase(c.nome)}
-                        aria-pressed={c.nome === corBaseNome}
-                      >
-                        {corSwatchHex(c) ? (
-                          <span
-                            aria-hidden="true"
-                            style={{
-                              width: 14,
-                              height: 14,
-                              borderRadius: "50%",
-                              background: corSwatchHex(c),
-                              boxShadow: "inset 0 0 0 1px rgba(0,0,0,.16)",
-                              flex: "none",
-                            }}
-                          />
-                        ) : null}
-                        {c.nome}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <OpcoesDeCor
+                  cores={baseCoresSelecao}
+                  selecionada={corBaseNome}
+                  aoEscolher={escolherCorBase}
+                />
               </div>
             )}
 
@@ -898,7 +1045,7 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
             {/* Seletor de cor ACESSORIO (tampa) INDEPENDENTE: paletas de corpo e tampa
                 disjuntas (ex.: Squeeze 113GC = garrafa padrao + tampa Green Fibras). A
                 tampa tem as PROPRIAS cores (nao espelha a garrafa). Com foto, bolinhas
-                que trocam a imagem; sem foto, chips por nome com ponto colorido, igual
+                que trocam a imagem; sem foto, bolinha pelo hex (chip so sem hex), igual
                 ao seletor da base. Escolher aqui nao mexe na garrafa. */}
             {temAcessorio && tampaIndependente && acessorioCoresSelecao.length > 0 && (
               <div>
@@ -915,52 +1062,11 @@ export default function ProdutoView({ produto }: { produto: Produto }) {
                     <span>{acessorioCoresSelecao.length} cores</span>
                   )}
                 </div>
-                {acessorioCoresComFoto.length > 0 ? (
-                  <div
-                    className={`colors${acessorioCoresComFoto.length > 9 ? " sm" : ""}`}
-                    style={{ "--cols": gridCols(acessorioCoresComFoto.length) } as CSSProperties}
-                  >
-                    {acessorioCoresComFoto.map((c) => (
-                      <button
-                        key={c.nome}
-                        type="button"
-                        className={c.nome === corAcessorioNome ? "on" : ""}
-                        style={{ background: corSwatchHex(c) }}
-                        onClick={() => escolherCorAcessorio(c.nome)}
-                        aria-label={c.nome}
-                        aria-pressed={c.nome === corAcessorioNome}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  // Sem foto: opcoes por NOME. Mesmo padrao do seletor da base.
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
-                    {acessorioCoresSelecao.map((c) => (
-                      <button
-                        key={c.nome}
-                        type="button"
-                        className={`chip${c.nome === corAcessorioNome ? " chip-deep" : ""}`}
-                        onClick={() => escolherCorAcessorio(c.nome)}
-                        aria-pressed={c.nome === corAcessorioNome}
-                      >
-                        {corSwatchHex(c) ? (
-                          <span
-                            aria-hidden="true"
-                            style={{
-                              width: 14,
-                              height: 14,
-                              borderRadius: "50%",
-                              background: corSwatchHex(c),
-                              boxShadow: "inset 0 0 0 1px rgba(0,0,0,.16)",
-                              flex: "none",
-                            }}
-                          />
-                        ) : null}
-                        {c.nome}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <OpcoesDeCor
+                  cores={acessorioCoresSelecao}
+                  selecionada={corAcessorioNome}
+                  aoEscolher={escolherCorAcessorio}
+                />
               </div>
             )}
 

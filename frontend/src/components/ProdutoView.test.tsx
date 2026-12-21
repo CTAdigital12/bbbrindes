@@ -5,9 +5,11 @@ import { CartProvider } from "@/lib/cart";
 import { CartUIProvider } from "@/lib/cart-ui";
 import { CategoriasProvider } from "@/lib/categorias-context";
 import type { Produto } from "@/lib/types";
+import type { FotoComposta } from "@/lib/foto-composta";
 import ProdutoView from "./ProdutoView";
 
-// PDP: tampa INDEPENDENTE (paletas disjuntas) + bolinha com a cor oficial (FIX 1/2).
+// PDP: tampa INDEPENDENTE (paletas disjuntas), bolinha padrao x chip com nome, foto
+// composta (corpo do irmao + tampa do produto) e legenda dupla.
 // next/link vira um <a> simples (sem o contexto de router do Next no teste).
 vi.mock("next/link", () => ({
   default: ({ children, href, ...rest }: { children: ReactNode; href: unknown }) => (
@@ -19,12 +21,12 @@ vi.mock("next/link", () => ({
 
 const STORAGE_KEY = "bbbrindes:orcamento";
 
-function renderPdp(produto: Produto) {
+function renderPdp(produto: Produto, fotoComposta?: FotoComposta) {
   return render(
     <CategoriasProvider categorias={[]}>
       <CartUIProvider>
         <CartProvider>
-          <ProdutoView produto={produto} />
+          <ProdutoView produto={produto} fotoComposta={fotoComposta} />
         </CartProvider>
       </CartUIProvider>
     </CategoriasProvider>,
@@ -117,9 +119,9 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("PDP tampa independente (paletas disjuntas)", () => {
-  it("renderiza DOIS seletores independentes: garrafa (chips por nome) + tampa (bolinhas)", () => {
+  it("renderiza DOIS seletores independentes: garrafa e tampa, os dois em bolinhas", () => {
     renderPdp(produtoTampaIndependente());
-    // Seletor da garrafa: chips por nome (base sem foto), um por cor padrao.
+    // Seletor da garrafa: uma opcao por cor padrao (base sem foto).
     expect(screen.getByRole("button", { name: "Preto" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Branco" })).toBeTruthy();
     // Seletor da tampa: bolinhas das PROPRIAS cores de tampa (Green Fibras), nao o
@@ -131,11 +133,10 @@ describe("PDP tampa independente (paletas disjuntas)", () => {
     expect(screen.getByRole("button", { name: "Green Fibras Palha", pressed: true })).toBeTruthy();
   });
 
-  it("FIX 2: a bolinha/ponto da garrafa usa a cor OFICIAL da paleta, nao o cinza do mapper", () => {
+  it("FIX 2: a bolinha da garrafa usa a cor OFICIAL da paleta, nao o cinza do mapper", () => {
     renderPdp(produtoTampaIndependente());
     const pretoBtn = screen.getByRole("button", { name: "Preto" });
-    const dot = pretoBtn.querySelector("span[aria-hidden='true']");
-    const estilo = dot?.getAttribute("style") ?? "";
+    const estilo = pretoBtn.getAttribute("style") ?? "";
     // Preto (codigo 02) = #1f1f1f (aceita hex ou rgb na serializacao do jsdom).
     expect(estilo).toMatch(/#1f1f1f|rgb\(\s*31\s*,\s*31\s*,\s*31\s*\)/i);
     // E NUNCA o cinza placeholder (#cbd5e1 / rgb(203,213,225)).
@@ -198,5 +199,312 @@ describe("PDP produto ESPELHO (paletas iguais) nao regride", () => {
     const it = lerCarrinho()[0];
     expect(it.corBase).toBe("Green Fibras Madeira");
     expect(it.corAcessorio).toBe("Green Fibras Madeira");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// BOLINHA PADRAO x chip com nome
+// ---------------------------------------------------------------------------
+
+// Produto SIMPLES (sem acessorio) cujas cores NAO tem foto: antes saia tudo em chip
+// com nome; agora quem tem hex conhecido vira a bolinha padrao.
+function produtoSimplesSemFoto(cores: Produto["cores"]): Produto {
+  return {
+    slug: "estojo-451",
+    nome: "Estojo 451",
+    categoria: "estojos",
+    descricao: "Produto simples",
+    material: "PS",
+    aplicacoes: [],
+    cores,
+    personalizavel: true,
+    faixaPreco: "4-a-15",
+    destaques: [],
+    quantidadeMinima: 100,
+    imagens: ["https://cdn/estojo.webp"],
+  };
+}
+
+describe("bolinha padrao x chip com nome", () => {
+  it("cor sem foto e com hex conhecido vira bolinha: sem texto, nome no title e no aria-label", () => {
+    const { container } = renderPdp(
+      produtoSimplesSemFoto([
+        base("Preto", "02"), // hex vazio no dado, cor pelo codigo
+        base("Vermelho", "13"),
+        { nome: "Turquesa", hex: "#40e0d0" }, // sem codigo, hex proprio
+      ]),
+    );
+    const bolinhas = Array.from(container.querySelectorAll(".colors button"));
+    expect(bolinhas.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Preto",
+      "Vermelho",
+      "Turquesa",
+    ]);
+    for (const b of bolinhas) {
+      expect(b.textContent).toBe("");
+      expect(b.getAttribute("title")).toBe(b.getAttribute("aria-label"));
+    }
+    expect(bolinhas[1].getAttribute("style")).toMatch(/#cf2029|rgb\(\s*207\s*,\s*32\s*,\s*41\s*\)/i);
+    expect(bolinhas[2].getAttribute("style")).toMatch(/#40e0d0|rgb\(\s*64\s*,\s*224\s*,\s*208\s*\)/i);
+    // Nenhum chip com nome: todas as cores tem hex.
+    expect(container.querySelectorAll("button.chip[aria-pressed]")).toHaveLength(0);
+    // O nome aparece no rotulo do seletor ao selecionar.
+    fireEvent.click(screen.getByRole("button", { name: "Vermelho" }));
+    expect(container.querySelector(".lbl .cn")?.textContent).toBe("Cor: Vermelho");
+    expect(screen.getByRole("button", { name: "Vermelho", pressed: true })).toBeTruthy();
+  });
+
+  it("chip com nome e so o ultimo recurso: cor sem foto E sem hex nenhum", () => {
+    const { container } = renderPdp(
+      produtoSimplesSemFoto([
+        base("Preto", "02"),
+        // Cromia digital: codigo 01 (fora da paleta) e so o cinza do mapper.
+        { nome: "cromia digital", codigo: "01", hex: "#cbd5e1" },
+        // Texto "null" gravado no cadastro no lugar do hex.
+        { nome: "Especial", hex: "null" },
+      ]),
+    );
+    expect(
+      Array.from(container.querySelectorAll(".colors button")).map((b) =>
+        b.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Preto"]);
+    const chips = Array.from(container.querySelectorAll("button.chip[aria-pressed]"));
+    expect(chips.map((c) => c.textContent)).toEqual(["cromia digital", "Especial"]);
+    // O chip continua selecionavel e leva o NOME pro item.
+    fireEvent.click(screen.getByRole("button", { name: "cromia digital" }));
+    expect(screen.getByRole("button", { name: "cromia digital", pressed: true })).toBeTruthy();
+  });
+
+  it("cor COM foto e sem hex conhecido continua bolinha (como sempre foi)", () => {
+    const { container } = renderPdp(
+      produtoSimplesSemFoto([
+        { nome: "cromia digital", codigo: "01", hex: "#cbd5e1", imagem: "https://cdn/cromia.webp" },
+      ]),
+    );
+    expect(container.querySelectorAll(".colors button")).toHaveLength(1);
+    expect(container.querySelectorAll("button.chip[aria-pressed]")).toHaveLength(0);
+  });
+
+  it("produto simples: o item do orcamento leva o NOME da cor escolhida e nenhuma cor de acessorio", async () => {
+    renderPdp(produtoSimplesSemFoto([base("Preto", "02"), base("Vermelho", "13")]));
+    fireEvent.click(screen.getByRole("button", { name: "Vermelho" }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Adicionar ao orçamento/ })[0]);
+    await waitFor(() => expect(lerCarrinho()).toHaveLength(1));
+    const it = lerCarrinho()[0];
+    expect(it.corBase).toBe("Vermelho");
+    expect(it.corAcessorio).toBeUndefined();
+    expect(it.imagem).toBe("https://cdn/estojo.webp");
+  });
+
+  it("tampa independente sem foto (ex.: 441GC): as cores de tampa viram bolinhas, nao chips", () => {
+    const p = produtoTampaIndependente();
+    p.variacao!.acessorio.cores = p.variacao!.acessorio.cores.map((c) => ({
+      ...c,
+      imagem: undefined,
+    }));
+    const { container } = renderPdp(p);
+    expect(container.querySelectorAll(".colors")).toHaveLength(2);
+    expect(container.querySelectorAll("button.chip[aria-pressed]")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Green Fibras Lilás" }).getAttribute("style")).toMatch(
+      /#a98fb0|rgb\(\s*169\s*,\s*143\s*,\s*176\s*\)/i,
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// FOTO COMPOSTA (corpo do irmao + tampa do produto) e LEGENDA DUPLA
+// ---------------------------------------------------------------------------
+
+// Recorte que o build entrega pra PDP (lib/foto-composta.ts): as duas fotos de tampa
+// medidas e foto de corpo (do irmao) so pra Preto e Branco. Amarelo fica sem corpo.
+function composta(): FotoComposta {
+  return {
+    proporcao: [208, 591],
+    contorno: [
+      [16, 19],
+      [50, 20.6],
+      [84, 19],
+    ],
+    tampas: ["https://cdn/palha.webp", "https://cdn/lilas.webp"],
+    corpos: {
+      Preto: { src: "https://cdn/irmao-preto.webp", ret: [0, -1, 100, 101] },
+      Branco: { src: "https://cdn/irmao-branco.webp", ret: [-0.5, -1.5, 100.5, 101.5] },
+    },
+  };
+}
+
+const srcDe = (sel: string) => document.querySelector(sel)?.getAttribute("src") ?? null;
+// Uma linha da legenda = rotulo + cor (+ o selo de aviso), na ordem em que aparecem.
+const legenda = () =>
+  Array.from(document.querySelectorAll(".corcap .ln")).map((l) =>
+    Array.from(l.querySelectorAll(".k, .v, .fora"))
+      .map((e) => e.textContent ?? "")
+      .join(" "),
+  );
+
+describe("PDP foto composta (so com a tabela do produto E as duas fotos)", () => {
+  it("abre composta: corpo do irmao na cor da garrafa + foto da tampa escolhida", () => {
+    renderPdp(produtoTampaIndependente(), composta());
+    expect(document.querySelector("#mcomp")).toBeTruthy();
+    expect(srcDe("#mcomp img.corpo")).toBe("https://cdn/irmao-preto.webp");
+    // A foto da tampa segue sendo o #mimg (a "dona" do slide).
+    expect(srcDe("#mimg")).toBe("https://cdn/palha.webp");
+  });
+
+  it("trocar a GARRAFA troca so a camada do corpo; trocar a TAMPA troca so a camada da tampa", () => {
+    renderPdp(produtoTampaIndependente(), composta());
+    fireEvent.click(screen.getByRole("button", { name: "Branco" }));
+    expect(srcDe("#mcomp img.corpo")).toBe("https://cdn/irmao-branco.webp");
+    expect(srcDe("#mimg")).toBe("https://cdn/palha.webp");
+    fireEvent.click(screen.getByRole("button", { name: "Green Fibras Lilás" }));
+    expect(srcDe("#mcomp img.corpo")).toBe("https://cdn/irmao-branco.webp");
+    expect(srcDe("#mimg")).toBe("https://cdn/lilas.webp");
+  });
+
+  it("a miniatura continua trocando a cor da tampa, e a garrafa composta acompanha", () => {
+    renderPdp(produtoTampaIndependente(), composta());
+    fireEvent.click(screen.getByRole("button", { name: "Branco" }));
+    fireEvent.click(screen.getByRole("button", { name: "Imagem 2" }));
+    expect(screen.getByRole("button", { name: "Green Fibras Lilás", pressed: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Branco", pressed: true })).toBeTruthy();
+    expect(srcDe("#mimg")).toBe("https://cdn/lilas.webp");
+    expect(srcDe("#mcomp img.corpo")).toBe("https://cdn/irmao-branco.webp");
+  });
+
+  it("sem foto de CORPO pra cor da garrafa: cai na foto normal da tampa", () => {
+    renderPdp(produtoTampaIndependente(), composta());
+    fireEvent.click(screen.getByRole("button", { name: "Amarelo" }));
+    expect(document.querySelector("#mcomp")).toBeNull();
+    expect(srcDe("#mimg")).toBe("https://cdn/palha.webp");
+    // Voltar pra uma cor com corpo religa a composicao.
+    fireEvent.click(screen.getByRole("button", { name: "Preto" }));
+    expect(srcDe("#mcomp img.corpo")).toBe("https://cdn/irmao-preto.webp");
+  });
+
+  it("sem foto de TAMPA medida no slide: cai na foto normal", () => {
+    const fc = composta();
+    fc.tampas = ["https://cdn/palha.webp"]; // a foto da Lilás foi trocada no admin
+    renderPdp(produtoTampaIndependente(), fc);
+    expect(document.querySelector("#mcomp")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Green Fibras Lilás" }));
+    expect(document.querySelector("#mcomp")).toBeNull();
+    expect(srcDe("#mimg")).toBe("https://cdn/lilas.webp");
+  });
+
+  it("foto de corpo que nao carrega: desliga a composicao so daquela cor", () => {
+    renderPdp(produtoTampaIndependente(), composta());
+    fireEvent.error(document.querySelector("#mcomp img.corpo")!);
+    expect(document.querySelector("#mcomp")).toBeNull();
+    expect(srcDe("#mimg")).toBe("https://cdn/palha.webp");
+    fireEvent.click(screen.getByRole("button", { name: "Branco" }));
+    expect(srcDe("#mcomp img.corpo")).toBe("https://cdn/irmao-branco.webp");
+  });
+
+  it("produto SEM a tabela (os outros 17 de tampa independente) nunca compoe", () => {
+    renderPdp(produtoTampaIndependente());
+    expect(document.querySelector("#mcomp")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Branco" }));
+    expect(document.querySelector("#mcomp")).toBeNull();
+    expect(srcDe("#mimg")).toBe("https://cdn/palha.webp");
+  });
+
+  it("produto ESPELHO nunca compoe, mesmo se receber uma tabela por engano", () => {
+    const fc = composta();
+    fc.tampas = ["https://cdn/madeira.webp", "https://cdn/coco.webp"];
+    fc.corpos = { "Green Fibras Madeira": { src: "https://cdn/x.webp", ret: [0, 0, 100, 100] } };
+    renderPdp(produtoEspelho(), fc);
+    expect(document.querySelector("#mcomp")).toBeNull();
+    expect(srcDe("#mimg")).toBe("https://cdn/madeira.webp");
+  });
+
+  it("o item do orcamento e IDENTICO com e sem foto composta (mesmos campos e nomes de cor)", async () => {
+    // Sem composta.
+    renderPdp(produtoTampaIndependente());
+    fireEvent.click(screen.getByRole("button", { name: "Branco" }));
+    fireEvent.click(screen.getByRole("button", { name: "Green Fibras Lilás" }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Adicionar ao orçamento/ })[0]);
+    await waitFor(() => expect(lerCarrinho()).toHaveLength(1));
+    const semComposta = lerCarrinho()[0];
+    cleanup();
+    window.localStorage.clear();
+
+    // Com composta, mesma escolha.
+    renderPdp(produtoTampaIndependente(), composta());
+    fireEvent.click(screen.getByRole("button", { name: "Branco" }));
+    fireEvent.click(screen.getByRole("button", { name: "Green Fibras Lilás" }));
+    expect(document.querySelector("#mcomp")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: /Adicionar ao orçamento/ })[0]);
+    await waitFor(() => expect(lerCarrinho()).toHaveLength(1));
+    const comComposta = lerCarrinho()[0];
+
+    expect(comComposta).toEqual(semComposta);
+    // Contrato do robo do CRM: nomes EXATOS das cores, rotulos e a foto do item (a
+    // foto da tampa do proprio produto, nunca a do irmao).
+    expect(comComposta).toMatchObject({
+      produtoSlug: "squeeze-113gc",
+      nome: "Squeeze 113GC",
+      corBase: "Branco",
+      corAcessorio: "Green Fibras Lilás",
+      rotuloBase: "Garrafa",
+      rotuloAcessorio: "Tampa",
+      qtds: [100],
+      quantidadeMinima: 100,
+      imagem: "https://cdn/lilas.webp",
+    });
+  });
+});
+
+describe("PDP legenda dupla (tampa independente)", () => {
+  it("com foto composta: as duas cores, sem aviso", () => {
+    renderPdp(produtoTampaIndependente(), composta());
+    expect(legenda()).toEqual(["Garrafa Preto", "Tampa Green Fibras Palha"]);
+    expect(document.querySelector(".corcap .nota")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Branco" }));
+    fireEvent.click(screen.getByRole("button", { name: "Green Fibras Lilás" }));
+    expect(legenda()).toEqual(["Garrafa Branco", "Tampa Green Fibras Lilás"]);
+  });
+
+  it("sem foto composta: avisa que a cor da garrafa nao aparece na foto", () => {
+    renderPdp(produtoTampaIndependente());
+    expect(legenda()).toEqual(["Garrafa Preto não aparece na foto", "Tampa Green Fibras Palha"]);
+    expect(document.querySelector(".corcap .nota")?.textContent).toMatch(/Foto ilustrativa/);
+  });
+
+  it("composta sem corpo pra cor escolhida: o aviso volta so pra garrafa", () => {
+    renderPdp(produtoTampaIndependente(), composta());
+    fireEvent.click(screen.getByRole("button", { name: "Amarelo" }));
+    expect(legenda()).toEqual(["Garrafa Amarelo não aparece na foto", "Tampa Green Fibras Palha"]);
+  });
+
+  it("seta do carrossel pra foto de OUTRA tampa: a garrafa segue composta e o aviso vai pra tampa", () => {
+    renderPdp(produtoTampaIndependente(), composta());
+    fireEvent.click(screen.getByRole("button", { name: "Próxima imagem" }));
+    // A selecao nao muda (a seta so navega), mas a foto agora e a da tampa Lilás.
+    expect(screen.getByRole("button", { name: "Green Fibras Palha", pressed: true })).toBeTruthy();
+    expect(srcDe("#mimg")).toBe("https://cdn/lilas.webp");
+    expect(srcDe("#mcomp img.corpo")).toBe("https://cdn/irmao-preto.webp");
+    expect(legenda()).toEqual(["Garrafa Preto", "Tampa Green Fibras Palha não aparece na foto"]);
+  });
+
+  it("tampa sem foto (ex.: 143): a foto mostra a base e o aviso fica na tampa", () => {
+    const p = produtoTampaIndependente();
+    p.cores = p.cores.map((c) => ({ ...c, imagem: `https://cdn/base-${c.codigo}.webp` }));
+    p.variacao!.base.cores = p.cores;
+    p.variacao!.acessorio.cores = p.variacao!.acessorio.cores.map((c) => ({
+      ...c,
+      imagem: undefined,
+    }));
+    renderPdp(p);
+    expect(legenda()).toEqual(["Garrafa Preto", "Tampa Green Fibras Palha não aparece na foto"]);
+  });
+
+  it("produto espelho e produto simples seguem com a legenda simples de antes", () => {
+    renderPdp(produtoEspelho());
+    expect(document.querySelector(".corcap.duo")).toBeNull();
+    expect(document.querySelector(".corcap")?.textContent).toBe("CopoGreen Fibras Madeira");
+    cleanup();
+    renderPdp(produtoSimplesSemFoto([base("Preto", "02")]));
+    expect(document.querySelector(".corcap")).toBeNull();
   });
 });

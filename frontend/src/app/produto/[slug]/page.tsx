@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { nomeCategoriaDe } from "@/lib/types";
 import { getCategorias } from "@/lib/content";
 import { getProdutoBySlug, getProdutoSlugs, getProdutos } from "@/lib/produtos";
+import { resolverFotoComposta } from "@/lib/foto-composta";
+import { FOTO_COMPOSTA_MEDIDAS } from "@/data/foto-composta-medidas";
 import ProdutoView from "@/components/ProdutoView";
 import ProdutoDetalheView from "@/components/ProdutoDetalheView";
 import VistosRecentemente from "@/components/VistosRecentemente";
@@ -65,6 +67,13 @@ export default async function ProdutoPage({ params }: { params: Params }) {
     .filter((p) => p.categoria === produto.categoria && p.slug !== produto.slug)
     .slice(0, 8);
 
+  // Foto composta (garrafa na cor escolhida + tampa na cor escolhida): so pros
+  // squeezes/cantis Green Fibras medidos. Cruza a tabela de medidas com as fotos do
+  // produto IRMAO (que ja veio em `todos`) aqui no build; a PDP recebe so o recorte
+  // deste produto. Produto fora da tabela, irmao ausente ou foto trocada: undefined
+  // (a PDP segue como sempre foi).
+  const fotoComposta = resolverFotoComposta(produto, todos, FOTO_COMPOSTA_MEDIDAS);
+
   // Dados estruturados da PDP: Produto e trilha de navegacao (Breadcrumb).
   const productLd = {
     "@context": "https://schema.org",
@@ -103,7 +112,7 @@ export default async function ProdutoPage({ params }: { params: Params }) {
         /<span>{produto.nome}</span>
       </div>
 
-      <ProdutoView produto={produto} />
+      <ProdutoView produto={produto} fotoComposta={fotoComposta} />
 
       <ProdutoDetalheView produto={produto} />
 
