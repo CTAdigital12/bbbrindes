@@ -8,9 +8,9 @@
 //        cor que so a PDP sabe escolher (espelho ou paleta propria). Sem ela o item
 //        ia pro CRM incompleto e o pedido inteiro caia em revisao.
 //      - "cor": produto em que o cliente teria MAIS DE UMA cor pra escolher na PDP.
-//        Antes o botao gravava a 1a cor do cadastro sem o cliente escolher, a
-//        /orcamento nao deixa trocar a cor, e em parte dos produtos essa 1a cor nem
-//        aparece na PDP (cor sem foto, escondida).
+//        Antes o botao gravava a 1a cor do cadastro sem o cliente escolher, e a
+//        /orcamento nao deixa trocar a cor. A PDP oferece TODAS as cores do cadastro
+//        (com foto ou nao), entao basta o produto ter mais de uma cor.
 //  2. itemQuickAdd: so para quem tem no maximo UMA cor escolhivel. Monta o item com
 //     os MESMOS campos e a MESMA cor que a PDP gravaria no estado inicial (inclusive
 //     coresImpressaoMax e temCromia), para a /orcamento saber que o produto tem
@@ -26,7 +26,8 @@ const MIN_PADRAO = 100;
 export type MotivoIrParaPdp = "acessorio" | "cor";
 
 // Cores da base COM foto. ESPELHA ProdutoView (baseCoresComFoto): a cor tem foto
-// quando cores[].imagem resolve numa URL utilizavel pelo mesmo imgSrc da galeria.
+// quando cores[].imagem resolve numa URL utilizavel pelo mesmo imgSrc da galeria. Nao
+// filtra mais o que e escolhivel: so decide com que cor a PDP abre (corInicialDaPdp).
 function coresComFoto(produto: Produto): VariacaoCor[] {
   return (produto.cores ?? []).filter((c) => !!imgSrc(c.imagem));
 }
@@ -39,19 +40,19 @@ function baseSelecionavel(produto: Produto): boolean {
 }
 
 // Cores que o cliente consegue ESCOLHER no seletor de cor da PDP. ESPELHA ProdutoView
-// (baseCoresSelecao + a condicao de exibicao do seletor): quando alguma cor tem foto,
-// so as com foto aparecem (as sem foto ficam escondidas); quando nenhuma tem foto,
-// aparecem todas (chips por nome). Base nao selecionavel = nenhum seletor = lista
-// vazia. Se a regra da PDP mudar, esta funcao precisa acompanhar.
+// (baseCoresSelecao + a condicao de exibicao do seletor): TODAS as cores do cadastro,
+// na ordem do cadastro, tenham foto ou nao (decisao de 21/12: o cadastro espelha a
+// planilha mestra; a foto a equipe do cliente vincula depois). Base nao selecionavel
+// = nenhum seletor = lista vazia. Se a regra da PDP mudar, esta funcao precisa
+// acompanhar.
 export function coresEscolhiveisNaPdp(produto: Produto): VariacaoCor[] {
-  if (!baseSelecionavel(produto)) return [];
-  const comFoto = coresComFoto(produto);
-  return comFoto.length > 0 ? comFoto : (produto.cores ?? []);
+  return baseSelecionavel(produto) ? (produto.cores ?? []) : [];
 }
 
 // Cor da base com que a PDP abre (e que ela gravaria sem o cliente clicar em nada).
-// ESPELHA ProdutoView (estado inicial de corBaseNome): 1a cor COM foto; sem nenhuma
-// foto, a 1a cor da base quando ela e selecionavel; senao, sem cor.
+// ESPELHA ProdutoView (estado inicial de corBaseNome): 1a cor COM foto (a pagina abre
+// com foto e cor coerentes); sem nenhuma foto, a 1a cor da base quando ela e
+// selecionavel; senao, sem cor.
 function corInicialDaPdp(produto: Produto): VariacaoCor | undefined {
   return coresComFoto(produto)[0] ?? (baseSelecionavel(produto) ? produto.cores?.[0] : undefined);
 }

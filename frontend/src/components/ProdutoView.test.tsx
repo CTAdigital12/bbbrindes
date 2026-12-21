@@ -508,3 +508,266 @@ describe("PDP legenda dupla (tampa independente)", () => {
     expect(document.querySelector(".corcap")).toBeNull();
   });
 });
+
+// ---------------------------------------------------------------------------
+// TODAS AS CORES DO CADASTRO (decisao de 21/12): cor sem foto e opcao de cor, sem
+// imagem. A foto do palco e sempre real; a legenda avisa quando ela nao e da cor.
+// ---------------------------------------------------------------------------
+
+// Produto SIMPLES com foto em SO UMA cor, no fim da lista (ex.: linha Green
+// Plasticaria 8xx: 11 cores no cadastro, 1 foto). A galeria tem 1 foto sem cor.
+function produtoUmaFoto(): Produto {
+  const p = produtoSimplesSemFoto([
+    { nome: "Green Plasticaria Alaranjado", codigo: "70", hex: "#e8742c" },
+    { nome: "Green Plasticaria Verde", codigo: "72", hex: "#3f9b4b" },
+    { nome: "Green Plasticaria Rosa", codigo: "75", hex: "#d96aa0", imagem: "https://cdn/rosa.webp" },
+  ]);
+  p.slug = "porta-copos-802";
+  p.nome = "Porta-copos 802";
+  p.imagens = ["https://cdn/mockup.webp"];
+  return p;
+}
+
+const textoLegenda = () => document.querySelector(".corcap")?.textContent ?? null;
+const selos = () =>
+  Array.from(document.querySelectorAll(".corcap .fora")).map((e) => e.textContent ?? "");
+const nota = () => document.querySelector(".corcap .nota")?.textContent ?? null;
+const NOTA = "Foto ilustrativa. O pedido segue com as cores escolhidas.";
+const opcoes = (container: HTMLElement, indice = 0) =>
+  Array.from(container.querySelectorAll(".colors")[indice]?.querySelectorAll("button") ?? []).map(
+    (b) => b.getAttribute("aria-label"),
+  );
+
+describe("PDP mostra TODAS as cores do cadastro (produto simples)", () => {
+  it("lista todas as cores na ordem do cadastro, com e sem foto, e abre na 1a COM foto", () => {
+    const { container } = renderPdp(produtoUmaFoto());
+    expect(opcoes(container)).toEqual([
+      "Green Plasticaria Alaranjado",
+      "Green Plasticaria Verde",
+      "Green Plasticaria Rosa",
+    ]);
+    expect(container.querySelector(".lbl")?.textContent).toBe("Cor: Green Plasticaria Rosa3 cores");
+    // Abre com foto e cor coerentes: a cor que tem foto, na foto dela, legenda de sempre.
+    expect(screen.getByRole("button", { name: "Green Plasticaria Rosa", pressed: true })).toBeTruthy();
+    expect(srcDe("#mimg")).toBe("https://cdn/rosa.webp");
+    expect(textoLegenda()).toBe("CorGreen Plasticaria Rosa");
+    expect(document.querySelector(".corcap")?.className).toBe("corcap");
+  });
+
+  it("acessibilidade: nome da cor no title e no aria-label, aria-pressed so na escolhida", () => {
+    const { container } = renderPdp(produtoUmaFoto());
+    const botoes = Array.from(container.querySelectorAll(".colors button"));
+    expect(botoes).toHaveLength(3);
+    for (const b of botoes) {
+      expect(b.getAttribute("aria-label")).toBeTruthy();
+      expect(b.getAttribute("title")).toBe(b.getAttribute("aria-label"));
+    }
+    expect(botoes.map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "false", "true"]);
+    fireEvent.click(screen.getByRole("button", { name: "Green Plasticaria Verde" }));
+    expect(botoes.map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true", "false"]);
+  });
+
+  it("escolher cor SEM foto: rotulo e legenda mudam, a foto real fica e a legenda avisa", () => {
+    const { container } = renderPdp(produtoUmaFoto());
+    fireEvent.click(screen.getByRole("button", { name: "Green Plasticaria Verde" }));
+    expect(screen.getByRole("button", { name: "Green Plasticaria Verde", pressed: true })).toBeTruthy();
+    expect(container.querySelector(".lbl .cn")?.textContent).toBe("Cor: Green Plasticaria Verde");
+    // A foto na tela continua sendo a foto REAL da cor Rosa (nada montado).
+    expect(srcDe("#mimg")).toBe("https://cdn/rosa.webp");
+    expect(document.querySelector("#mcomp")).toBeNull();
+    expect(document.querySelector(".corcap .v")?.textContent).toBe("Green Plasticaria Verde");
+    expect(selos()).toEqual(["não aparece na foto"]);
+    expect(nota()).toBe(NOTA);
+    // Voltar pra cor COM foto: vai pra foto dela e o aviso some.
+    fireEvent.click(screen.getByRole("button", { name: "Green Plasticaria Rosa" }));
+    expect(srcDe("#mimg")).toBe("https://cdn/rosa.webp");
+    expect(textoLegenda()).toBe("CorGreen Plasticaria Rosa");
+    expect(selos()).toEqual([]);
+    expect(nota()).toBeNull();
+  });
+
+  it("cor sem foto + foto de galeria sem cor vinculada: fica a nota, sem afirmar o que a foto mostra", () => {
+    renderPdp(produtoUmaFoto());
+    fireEvent.click(screen.getByRole("button", { name: "Green Plasticaria Verde" }));
+    fireEvent.click(screen.getByRole("button", { name: "Próxima imagem" }));
+    expect(srcDe("#mimg")).toBe("https://cdn/mockup.webp");
+    expect(selos()).toEqual([]);
+    expect(nota()).toBe(NOTA);
+  });
+
+  it("cor sem foto em slide de medidas: sem selo e sem nota (o slide ja tem selo proprio)", () => {
+    const p = produtoUmaFoto();
+    p.imagemDimensoes = "https://cdn/medidas.webp";
+    renderPdp(p);
+    fireEvent.click(screen.getByRole("button", { name: "Green Plasticaria Verde" }));
+    expect(nota()).toBe(NOTA);
+    // Miniatura do slide de medidas (fotos: rosa e mockup; depois as medidas).
+    fireEvent.click(screen.getByRole("button", { name: "Medidas (slide 3)" }));
+    expect(srcDe("#mimg")).toBe("https://cdn/medidas.webp");
+    expect(document.querySelector(".corcap .v")?.textContent).toBe("Green Plasticaria Verde");
+    expect(selos()).toEqual([]);
+    expect(nota()).toBeNull();
+  });
+
+  it("o item do orcamento leva o NOME da cor sem foto, os mesmos campos e a foto real da galeria", async () => {
+    renderPdp(produtoUmaFoto());
+    fireEvent.click(screen.getByRole("button", { name: "Green Plasticaria Verde" }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Adicionar ao orçamento/ })[0]);
+    await waitFor(() => expect(lerCarrinho()).toHaveLength(1));
+    const it = lerCarrinho()[0];
+    expect(it).toEqual({
+      produtoSlug: "porta-copos-802",
+      nome: "Porta-copos 802",
+      corBase: "Green Plasticaria Verde",
+      qtds: [100],
+      quantidadeMinima: 100,
+      coresImpressao: [0],
+      coresImpressaoMax: 0,
+      temCromia: false,
+      imagem: "https://cdn/mockup.webp",
+    });
+    // Nada de campo novo nem de cor de acessorio em produto simples.
+    expect(it.corAcessorio).toBeUndefined();
+    expect(it.cor).toBeUndefined();
+  });
+
+  it("NENHUMA cor com foto (ex.: 451): a legenda mostra a cor escolhida e a nota, sem selo", () => {
+    renderPdp(produtoSimplesSemFoto([base("Preto", "02"), base("Vermelho", "13")]));
+    expect(textoLegenda()).toBe(`CorPreto${NOTA}`);
+    expect(selos()).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Vermelho" }));
+    expect(document.querySelector(".corcap .v")?.textContent).toBe("Vermelho");
+    expect(srcDe("#mimg")).toBe("https://cdn/estojo.webp");
+    expect(selos()).toEqual([]);
+    expect(nota()).toBe(NOTA);
+  });
+
+  it("TODAS as cores com foto (ex.: 135): nada muda, nem navegando o carrossel pelas setas", () => {
+    const { container } = renderPdp(
+      produtoSimplesSemFoto([
+        { nome: "Azul Cristal", codigo: "30", hex: "#2a6fdb", imagem: "https://cdn/azul.webp" },
+        { nome: "Verde Cristal", codigo: "31", hex: "#3f9b4b", imagem: "https://cdn/verde.webp" },
+      ]),
+    );
+    expect(opcoes(container)).toEqual(["Azul Cristal", "Verde Cristal"]);
+    expect(textoLegenda()).toBe("CorAzul Cristal");
+    fireEvent.click(screen.getByRole("button", { name: "Verde Cristal" }));
+    expect(srcDe("#mimg")).toBe("https://cdn/verde.webp");
+    expect(textoLegenda()).toBe("CorVerde Cristal");
+    // Seta leva pra foto da galeria: a legenda segue a de sempre, sem aviso.
+    fireEvent.click(screen.getByRole("button", { name: "Próxima imagem" }));
+    expect(srcDe("#mimg")).toBe("https://cdn/estojo.webp");
+    expect(textoLegenda()).toBe("CorVerde Cristal");
+    expect(document.querySelector(".corcap")?.className).toBe("corcap");
+  });
+
+  it("base 'nao preencher' (cor unica) continua SEM seletor, mesmo com cores sem foto", () => {
+    const p = produtoUmaFoto();
+    p.variacao = {
+      base: { naoPreencher: true, cores: p.cores },
+      acessorio: { naoPreencher: true, cores: [] },
+    };
+    const { container } = renderPdp(p);
+    expect(container.querySelectorAll(".colors")).toHaveLength(0);
+    expect(container.querySelectorAll("button.chip[aria-pressed]")).toHaveLength(0);
+    // Legenda de sempre (a cor com foto), sem aviso.
+    expect(textoLegenda()).toBe("CorGreen Plasticaria Rosa");
+  });
+});
+
+describe("PDP mostra TODAS as cores do cadastro (tampa independente e espelho)", () => {
+  // Caneca com cor interna (ex.: 251): corpo com foto em so UMA cor e cor interna com
+  // foto em so UMA. Paletas disjuntas (30/34 x 02/10/12).
+  function produtoCaneca(): Produto {
+    const corpo = [
+      { nome: "Azul Cristal", codigo: "30", hex: "#2a6fdb" },
+      { nome: "Cristal", codigo: "34", hex: "#f2f2f2", imagem: "https://cdn/cristal.webp" },
+    ];
+    return {
+      ...produtoTampaIndependente(),
+      slug: "caneca-251",
+      nome: "Caneca 251",
+      cores: corpo,
+      variacao: {
+        base: { rotulo: "Caneca", naoPreencher: false, cores: corpo },
+        acessorio: {
+          rotulo: "Cor interna",
+          naoPreencher: false,
+          cores: [
+            { nome: "Preto", codigo: "02", hex: "#1f1f1f" },
+            { nome: "Lilás", codigo: "10", hex: "#a98fb0", imagem: "https://cdn/lilas.webp" },
+            { nome: "Verde", codigo: "12", hex: "#3f9b4b" },
+          ],
+        },
+        combinacoes: [],
+      },
+      imagens: ["https://cdn/galeria.webp"],
+    };
+  }
+
+  it("os dois seletores listam todas as cores do cadastro e abrem na 1a COM foto de cada um", () => {
+    const { container } = renderPdp(produtoCaneca());
+    expect(opcoes(container, 0)).toEqual(["Azul Cristal", "Cristal"]);
+    expect(opcoes(container, 1)).toEqual(["Preto", "Lilás", "Verde"]);
+    expect(screen.getByRole("button", { name: "Cristal", pressed: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Lilás", pressed: true })).toBeTruthy();
+    // Abre na foto do corpo (a cor de corpo com foto), como sempre.
+    expect(srcDe("#mimg")).toBe("https://cdn/cristal.webp");
+  });
+
+  it("escolher cor interna SEM foto: a foto fica, a legenda dupla avisa e o item leva o nome", async () => {
+    renderPdp(produtoCaneca());
+    fireEvent.click(screen.getByRole("button", { name: "Preto" }));
+    expect(screen.getByRole("button", { name: "Preto", pressed: true })).toBeTruthy();
+    expect(srcDe("#mimg")).toBe("https://cdn/cristal.webp");
+    expect(legenda()).toEqual(["Caneca Cristal", "Cor interna Preto não aparece na foto"]);
+    expect(nota()).toBe(NOTA);
+    fireEvent.click(screen.getAllByRole("button", { name: /Adicionar ao orçamento/ })[0]);
+    await waitFor(() => expect(lerCarrinho()).toHaveLength(1));
+    expect(lerCarrinho()[0]).toMatchObject({
+      corBase: "Cristal",
+      corAcessorio: "Preto",
+      rotuloBase: "Caneca",
+      rotuloAcessorio: "Cor interna",
+      // Sem foto da cor interna: cai na foto real do corpo escolhido.
+      imagem: "https://cdn/cristal.webp",
+    });
+  });
+
+  it("escolher cor do corpo SEM foto: a foto fica, o aviso vai pro corpo e o item leva o nome", async () => {
+    renderPdp(produtoCaneca());
+    fireEvent.click(screen.getByRole("button", { name: "Lilás" })); // vai pra foto da cor interna
+    fireEvent.click(screen.getByRole("button", { name: "Azul Cristal" }));
+    expect(srcDe("#mimg")).toBe("https://cdn/lilas.webp");
+    expect(legenda()).toEqual(["Caneca Azul Cristal não aparece na foto", "Cor interna Lilás"]);
+    fireEvent.click(screen.getAllByRole("button", { name: /Adicionar ao orçamento/ })[0]);
+    await waitFor(() => expect(lerCarrinho()).toHaveLength(1));
+    expect(lerCarrinho()[0]).toMatchObject({ corBase: "Azul Cristal", corAcessorio: "Lilás" });
+  });
+
+  it("ESPELHO com cor sem foto: a tampa segue a garrafa e o item leva a mesma cor nos dois", async () => {
+    const p = produtoEspelho();
+    p.cores = [...p.cores, { nome: "Green Fibras Palha", codigo: "52", hex: "#d9c28b" }];
+    p.variacao!.base.cores = p.cores;
+    p.variacao!.acessorio.cores = p.cores.map((c) => ({ ...c }));
+    const { container } = renderPdp(p);
+    expect(opcoes(container, 0)).toEqual([
+      "Green Fibras Madeira",
+      "Green Fibras Coco",
+      "Green Fibras Palha",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Green Fibras Palha" }));
+    // Caminho espelho inalterado: a unica opcao de tampa e a cor da garrafa.
+    const tampa = screen.getByRole("button", { name: /\(igual/ });
+    expect(tampa.getAttribute("aria-label")).toMatch(/Green Fibras Palha/);
+    expect(srcDe("#mimg")).toBe("https://cdn/madeira.webp");
+    expect(selos()).toEqual(["não aparece na foto"]);
+    expect(nota()).toBe(NOTA);
+    fireEvent.click(screen.getAllByRole("button", { name: /Adicionar ao orçamento/ })[0]);
+    await waitFor(() => expect(lerCarrinho()).toHaveLength(1));
+    expect(lerCarrinho()[0]).toMatchObject({
+      corBase: "Green Fibras Palha",
+      corAcessorio: "Green Fibras Palha",
+    });
+  });
+});
