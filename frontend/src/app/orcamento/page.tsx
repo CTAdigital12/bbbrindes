@@ -90,6 +90,24 @@ export default function OrcamentoPage() {
     return Object.keys(e).length === 0;
   }
 
+  // REDE DE SEGURANCA (heuristica): item com cor de acessorio (tampa) preenchida
+  // mas SEM cor de base (garrafa) e um composto que escapou sem a cor da garrafa
+  // (corBase null derrubava o pedido no CRM). O lugar certo e a PDP, que ja exige a
+  // cor da base; isto pega itens antigos salvos no localStorage antes do fix. O
+  // ItemOrcamento nao carrega a flag "base obrigatoria", por isso a heuristica (so
+  // acusa quando ha tampa mas falta garrafa, nunca produto de 1 seletor). Devolve
+  // false e manda o cliente reabrir o produto pra escolher a cor.
+  function validarCorBase(): boolean {
+    const faltando = itens.some((it) => it.corAcessorio && !it.corBase);
+    if (faltando) {
+      setErroEnvio(
+        "Um dos itens está sem a cor da base. Reabra o produto e escolha a cor antes de enviar.",
+      );
+      return false;
+    }
+    return true;
+  }
+
   // Grava a escolha de uma faixa e limpa o erro daquela faixa (se houver).
   function escolherCores(k: number, slot: number, n: number) {
     definirCoresImpressao(k, slot, n);
@@ -109,9 +127,11 @@ export default function OrcamentoPage() {
     // Trava obrigatoria: nenhuma faixa com quantidade pode ir sem a escolha de cores
     // de impressao (marca as faixas em erro).
     const coresOk = validarCores();
+    // Rede: nenhum composto pode ir sem a cor da base (garrafa).
+    const corBaseOk = validarCorBase();
     // LGPD obrigatorio: sem o aceite, bloqueia o envio e marca o checkbox.
     if (!consentimento) setErroConsent(true);
-    if (!camposOk || !consentimento || !coresOk) return;
+    if (!camposOk || !consentimento || !coresOk || !corBaseOk) return;
 
     setEnviando(true);
     setErroEnvio(null);

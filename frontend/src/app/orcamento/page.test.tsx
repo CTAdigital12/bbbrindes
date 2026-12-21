@@ -169,3 +169,45 @@ describe("payload de /orcamento com corBase e corAcessorio", () => {
     expect(porSlug["squeeze-300ml"].corAcessorio).toBeUndefined();
   });
 });
+
+describe("rede de seguranca: composto sem cor da base", () => {
+  it("bloqueia o envio quando um item tem tampa (corAcessorio) mas nao tem corBase", async () => {
+    // Item legado salvo no localStorage ANTES do fix da PDP: composto que escapou
+    // com a cor da tampa preenchida e a garrafa (corBase) vazia. A PDP ja exige a
+    // cor da base; esta rede pega esses itens antigos no gate de envio.
+    semearCarrinho([
+      {
+        produtoSlug: "squeeze-113gc",
+        nome: "Squeeze 550 Green Fibras",
+        corAcessorio: "Green Fibras Palha",
+        rotuloAcessorio: "Tampa",
+        qtds: [100],
+        coresImpressao: [1],
+        coresImpressaoMax: 3,
+      },
+    ]);
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <CartProvider>
+        <OrcamentoPage />
+      </CartProvider>,
+    );
+
+    await screen.findByText("Squeeze 550 Green Fibras");
+
+    preencherFormulario();
+    fireEvent.click(screen.getByRole("button", { name: /Enviar pedido de orçamento/i }));
+
+    // Envio bloqueado: nenhum POST e a mensagem de erro aparece.
+    await screen.findByText(/sem a cor da base/i);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
