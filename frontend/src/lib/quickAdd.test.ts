@@ -11,6 +11,7 @@ import {
 // pela PDP. So pode adicionar direto quando NAO ha cor a escolher: produto com
 // acessorio/tampa ou com mais de uma cor escolhivel na PDP vai para a PDP. Nos demais
 // o item entra com a cor que a PDP gravaria e com a configuracao de impressao.
+// A PDP oferece TODAS as cores do cadastro, com foto ou nao (decisao de 21/12).
 
 const cor = (nome: string, imagem?: string): VariacaoCor => ({ nome, hex: "#cbd5e1", imagem });
 
@@ -42,7 +43,7 @@ const bloco = (naoPreencher: boolean, cores: VariacaoCor[] = [], rotulo?: string
 });
 
 // Linha Green Plasticaria (801 a 846): 11 cores cadastradas, a 1a SEM foto e so uma
-// (no meio da lista) com foto. A PDP esconde as sem foto.
+// (no meio da lista) com foto. A PDP mostra TODAS e abre na que tem foto.
 const coresUmaComFoto = [
   cor("Green Plasticaria Alaranjado"),
   cor("Green Plasticaria Azul", "https://cdn/azul.webp"),
@@ -50,17 +51,24 @@ const coresUmaComFoto = [
 ];
 
 describe("coresEscolhiveisNaPdp (espelha o seletor de cor da PDP)", () => {
-  it("nenhuma cor com foto: todas sao escolhiveis (chips por nome)", () => {
+  it("nenhuma cor com foto: todas sao escolhiveis", () => {
     const p = produto({ cores: [cor("Azul"), cor("Verde"), cor("Preto")] });
     expect(coresEscolhiveisNaPdp(p).map((c) => c.nome)).toEqual(["Azul", "Verde", "Preto"]);
   });
 
-  it("alguma cor com foto: so as com foto aparecem, as sem foto ficam escondidas", () => {
+  it("alguma cor com foto: TODAS as do cadastro sao escolhiveis, na ordem do cadastro", () => {
     const p = produto({ cores: [cor("Azul"), cor("Verde", "https://cdn/v.webp"), cor("Preto", "/img/p.webp")] });
-    expect(coresEscolhiveisNaPdp(p).map((c) => c.nome)).toEqual(["Verde", "Preto"]);
+    expect(coresEscolhiveisNaPdp(p).map((c) => c.nome)).toEqual(["Azul", "Verde", "Preto"]);
     expect(coresEscolhiveisNaPdp(produto({ cores: coresUmaComFoto })).map((c) => c.nome)).toEqual([
+      "Green Plasticaria Alaranjado",
       "Green Plasticaria Azul",
+      "Green Plasticaria Verde",
     ]);
+  });
+
+  it("todas as cores com foto: nada muda, todas escolhiveis", () => {
+    const p = produto({ cores: [cor("Azul", "https://cdn/a.webp"), cor("Verde", "https://cdn/v.webp")] });
+    expect(coresEscolhiveisNaPdp(p).map((c) => c.nome)).toEqual(["Azul", "Verde"]);
   });
 
   it("produto sem cor, ou com a base 'nao preencher': nenhum seletor", () => {
@@ -113,12 +121,24 @@ describe("motivoIrParaPdp e rotuloIrParaPdp", () => {
     expect(motivoIrParaPdp(acessorioDesligado)).toBe("cor");
   });
 
+  it("varias cores no cadastro e so UMA com foto (ex.: 802): agora e 'Escolher cor'", () => {
+    // Antes a PDP so mostrava a cor com foto e o card adicionava direto.
+    const p = produto({ cores: coresUmaComFoto });
+    expect(motivoIrParaPdp(p)).toBe("cor");
+    expect(rotuloIrParaPdp(p)).toBe("Escolher cor");
+  });
+
   it("no maximo UMA cor escolhivel: adiciona direto", () => {
     for (const p of [
       produto({ cores: [cor("Azul")] }),
+      produto({ cores: [cor("Azul", "https://cdn/a.webp")] }),
       produto({ cores: [] }),
-      // Varias cadastradas, mas so uma aparece na PDP (as outras nao tem foto).
-      produto({ cores: coresUmaComFoto }),
+      // Base "nao preencher" (cor unica): a PDP nao mostra seletor, mesmo com varias
+      // cores no cadastro.
+      produto({
+        cores: coresUmaComFoto,
+        variacao: { base: bloco(true, coresUmaComFoto), acessorio: bloco(true) },
+      }),
     ]) {
       expect(motivoIrParaPdp(p)).toBeNull();
       expect(rotuloIrParaPdp(p)).toBeNull();
@@ -149,11 +169,23 @@ describe("itemQuickAdd (so para produto com no maximo uma cor escolhivel)", () =
     expect(it0.corAcessorio).toBeUndefined();
   });
 
-  it("cor unica escolhivel que NAO e cores[0]: entra com a cor que a PDP mostra, e com a foto dela", () => {
-    const it0 = itemQuickAdd(produto({ cores: coresUmaComFoto }));
-    // Nunca a 1a do cadastro ("Alaranjado"), que a PDP esconde por nao ter foto.
+  it("cor inicial que NAO e cores[0]: entra com a cor em que a PDP abre (a 1a COM foto), e com a foto dela", () => {
+    // So chega aqui quem nao tem seletor de cor: base "nao preencher".
+    const it0 = itemQuickAdd(
+      produto({
+        cores: coresUmaComFoto,
+        variacao: { base: bloco(true, coresUmaComFoto), acessorio: bloco(true) },
+      }),
+    );
+    // Nunca a 1a do cadastro ("Alaranjado", sem foto): a PDP abre na cor com foto.
     expect(it0.corBase).toBe("Green Plasticaria Azul");
     expect(it0.imagem).toBe("https://cdn/azul.webp");
+  });
+
+  it("uma cor so, sem foto: entra com ela e com a 1a foto da galeria", () => {
+    const it0 = itemQuickAdd(produto({ cores: [cor("Green Plasticaria Mix")] }));
+    expect(it0.corBase).toBe("Green Plasticaria Mix");
+    expect(it0.imagem).toBe("https://cdn/galeria.webp");
   });
 
   it("produto sem cor nao inventa corBase", () => {

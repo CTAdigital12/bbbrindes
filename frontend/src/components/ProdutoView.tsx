@@ -39,6 +39,11 @@ const fmt = (n: number) => n.toLocaleString("pt-BR");
 // Colunas da grade compacta de swatches (espelha o calculo do mock: ate ~13 por
 // linha, equilibrando as linhas quando ha muitas cores).
 const gridCols = (n: number) => (n > 9 ? Math.ceil(n / Math.ceil(n / 13)) : n);
+// Mesma conta para o CELULAR, com no maximo 9 por linha (9 bolinhas de 28px cabem na
+// tela estreita; 10 a 13 numa linha so estouravam a largura da pagina). Com todas as
+// cores do cadastro no seletor, os produtos de 11 cores caem aqui. De 14 cores pra
+// cima o resultado e o mesmo de gridCols: nada muda.
+const gridColsCelular = (n: number) => (n > 9 ? Math.ceil(n / Math.ceil(n / 9)) : n);
 
 // Cor do swatch (bolinha/ponto) de uma cor de produto. A paleta do site (lib/paleta,
 // por CODIGO) tem PRIORIDADE: muitos codigos vem com hex vazio no dado e o mapper os
@@ -53,7 +58,7 @@ const corSwatchHex = (cor?: { codigo?: string; hex?: string }): string =>
 // BOLINHA PADRAO: toda cor com hex conhecido vira bolinha, tenha foto ou nao (o nome
 // fica no title/aria-label e no rotulo do seletor ao selecionar). Cor COM foto segue
 // bolinha como sempre foi. O chip com NOME escrito e o ultimo recurso: so pra cor sem
-// foto E sem hex nenhum (hoje, a "cromia digital" de 3 produtos).
+// foto E sem hex nenhum.
 const viraBolinha = (cor: VariacaoCor): boolean => !!imgSrc(cor.imagem) || !!hexConhecido(cor);
 
 // Opcoes de um seletor de cor (garrafa ou tampa independente): as bolinhas no grid
@@ -74,7 +79,12 @@ function OpcoesDeCor({
       {bolinhas.length > 0 && (
         <div
           className={`colors${bolinhas.length > 9 ? " sm" : ""}`}
-          style={{ "--cols": gridCols(bolinhas.length) } as CSSProperties}
+          style={
+            {
+              "--cols": gridCols(bolinhas.length),
+              "--cols-m": gridColsCelular(bolinhas.length),
+            } as CSSProperties
+          }
         >
           {bolinhas.map((c) => (
             <button
@@ -186,12 +196,10 @@ export default function ProdutoView({
     return !codsAcess.some((c) => setBase.has(c));
   }, [temAcessorio, baseCores, acessorioCores]);
 
-  // No SITE PUBLICO, a bolinha de cor so aparece quando a cor tem foto vinculada
-  // (cores[].imagem com URL utilizavel, testada pelo mesmo imgSrc da galeria). Cor
-  // sem foto nao vira swatch: clicar nela nao trocava a imagem e passava impressao
-  // de quebrado. Filtro SO no front; o admin (PaletaCores, no backend) nao usa este
-  // componente e segue vendo todas as cores, inclusive as sem foto (e la que o
-  // editor vincula a foto a cor).
+  // Cores COM foto vinculada (cores[].imagem com URL utilizavel, testada pelo mesmo
+  // imgSrc da galeria). NAO filtram mais o seletor (ver baseCoresSelecao): servem pra
+  // abrir a pagina numa cor que tem foto, pra ligar miniatura e cor, e pra legenda
+  // saber quando a foto do palco e de OUTRA cor.
   const baseCoresComFoto = useMemo(
     () => baseCores.filter((c) => !!imgSrc(c.imagem)),
     [baseCores],
@@ -206,28 +214,25 @@ export default function ProdutoView({
   // item ia pro CRM com corBase null (e o RPA derrubava o pedido). A cor unica
   // (naoPreencher = true) continua sem seletor.
   const baseSelecionavel = !baseNaoPreencher && baseCores.length > 0;
-  // Cores oferecidas no seletor da base: as com foto quando existir alguma (troca a
-  // imagem ao clicar, comportamento atual, zero regressao); quando NENHUMA tem foto
-  // mas a base e selecionavel, caem TODAS as cores da base (bolinha pra quem tem hex
-  // conhecido, chip com nome pro resto). Base nao selecionavel = lista vazia.
+  // Cores oferecidas no seletor da base: TODAS as do cadastro, na ordem do cadastro,
+  // tenham foto ou nao (decisao de 21/12: o cadastro espelha a planilha mestra; a
+  // foto a equipe do cliente vincula depois). Cor com foto troca a imagem ao clicar;
+  // cor sem foto so muda a escolha, e a legenda abaixo da foto avisa que a imagem e
+  // ilustrativa (ver baseSemFoto). Nada de imagem montada. Base nao selecionavel =
+  // lista vazia. lib/quickAdd.ts ESPELHA esta regra pro card do catalogo: mudou
+  // aqui, muda la.
   const baseCoresSelecao = useMemo(
-    () => (baseCoresComFoto.length > 0 ? baseCoresComFoto : baseSelecionavel ? baseCores : []),
-    [baseCoresComFoto, baseSelecionavel, baseCores],
+    () => (baseSelecionavel ? baseCores : []),
+    [baseSelecionavel, baseCores],
   );
 
   // Cores oferecidas no seletor da TAMPA quando ela e independente (ver
-  // tampaIndependente): as proprias cores do bloco acessorio (nao o espelho).
-  // Prioriza as COM foto (viram bolinhas que trocam a imagem); sem nenhuma foto,
-  // caem todas (bolinha pelo hex, chip so sem hex), coerente com o seletor da base.
-  // Vazio quando a tampa espelha a garrafa (caminho atual via opcoesTampa, inalterado).
+  // tampaIndependente): TODAS as cores do bloco acessorio (nao o espelho), na ordem
+  // do cadastro, com foto ou nao, coerente com o seletor da base. Vazio quando a
+  // tampa espelha a garrafa (caminho atual via opcoesTampa, inalterado).
   const acessorioCoresSelecao = useMemo(
-    () =>
-      !tampaIndependente
-        ? []
-        : acessorioCoresComFoto.length > 0
-          ? acessorioCoresComFoto
-          : acessorioCores,
-    [tampaIndependente, acessorioCoresComFoto, acessorioCores],
+    () => (tampaIndependente ? acessorioCores : []),
+    [tampaIndependente, acessorioCores],
   );
 
   // Quantidade minima do pedido: vem do Payload por produto (quantidadeMinima),
@@ -305,8 +310,8 @@ export default function ProdutoView({
     return m;
   }, [slides]);
 
-  // Selecao inicial cai na 1a cor COM foto (a 1a bolinha que o site mostra), nao
-  // na 1a cor do cadastro (que pode estar sem foto e, portanto, sem bolinha).
+  // Selecao inicial cai na 1a cor COM foto, nao na 1a cor do cadastro (que pode
+  // estar sem foto): assim a pagina abre com foto e cor coerentes.
   // Selecao inicial da garrafa: 1a cor base COM foto se houver; senao, com a base
   // selecionavel (ligada + com cores), a 1a cor da base mesmo sem foto, pra nunca
   // abrir sem cor de garrafa (corBase null). Base nao selecionavel fica "".
@@ -450,6 +455,23 @@ export default function ProdutoView({
   const baseForaDaFoto = !!slideFotoSrc && !baseNaFoto;
   const acessorioForaDaFoto = !!slideFotoSrc && !acessorioNaFoto;
 
+  // LEGENDA SIMPLES (um seletor, ou tampa espelho) com cor escolhida SEM foto: o
+  // palco segue numa foto real que nao e a da cor escolhida, entao a legenda avisa.
+  //  - baseSemFoto: a cor escolhida nao tem foto vinculada (e ha mais de uma cor: com
+  //    uma so nao ha o que confundir, toda foto do produto e daquela cor);
+  //  - notaFotoIlustrativa: o palco esta numa FOTO (ambientada, medidas e video ja tem
+  //    selo proprio);
+  //  - seloForaDaFoto: so quando da pra AFIRMAR que a cor nao esta na foto, ou seja, o
+  //    palco mostra a foto vinculada a OUTRA cor. Em foto de galeria sem cor vinculada
+  //    nao da pra saber o que aparece nela: fica so a nota.
+  // Cor escolhida COM foto nao muda nada (nem navegando o carrossel pelas setas).
+  const baseSemFoto =
+    baseSelecionavel && !!corBaseNome && baseCores.length > 1 && !fotoBaseSel;
+  const notaFotoIlustrativa = baseSemFoto && !!slideFotoSrc;
+  const seloForaDaFoto =
+    notaFotoIlustrativa &&
+    baseCoresComFoto.some((c) => c.nome !== corBaseNome && imgSrc(c.imagem) === slideFotoSrc);
+
   // Flags da estante (.fl): Novo (lancamento), Livre de BPA (selo/atoxidade),
   // Uso permanente e Reciclavel. Espelha o bloco .fl do produto() do mockup.
   const novo = (produto.destaques ?? []).includes("lancamento");
@@ -459,6 +481,20 @@ export default function ProdutoView({
 
   const mainSrc = slides.find((s) => s.tipo === "foto")?.src ?? "";
   const corHex = corSwatchHex(baseCores.find((c) => c.nome === corBaseNome) ?? baseCoresComFoto[0]);
+  // Legenda simples da cor da base. Cor escolhida COM foto: a de sempre (bolinha,
+  // rotulo e nome). Cor escolhida SEM foto: ganha o selo (quando cabe) e a nota; a
+  // classe .aviso so deixa a nota cair pra linha de baixo.
+  const legendaBase = (
+    <div className={`corcap${notaFotoIlustrativa ? " aviso" : ""}`} aria-live="polite">
+      <span className="dot" style={{ background: corHex }} />
+      <span className="k">{rotuloBase}</span>
+      <span className="v">{corBaseNome}</span>
+      {seloForaDaFoto && <span className="fora">não aparece na foto</span>}
+      {notaFotoIlustrativa && (
+        <div className="nota">Foto ilustrativa. O pedido segue com as cores escolhidas.</div>
+      )}
+    </div>
+  );
   // Hex da tampa selecionada. TAMPA INDEPENDENTE: usa o swatch da propria cor de
   // acessorio (paleta oficial ou hex proprio). ESPELHO (inalterado): 1o pela opcao
   // de tampa (espelho ou excecao), fallback nas cores de acessorio pro caso-legenda
@@ -888,8 +924,9 @@ export default function ProdutoView({
           </div>
 
           {/* Nome da cor em destaque, logo abaixo da foto (E2). Produto simples e
-              espelho (inalterado): a base manda quando tem foto; quando SO o acessorio
-              tem foto, a legenda mostra a cor de acessorio selecionada. */}
+              espelho: a base manda quando tem foto; quando SO o acessorio tem foto, a
+              legenda mostra a cor de acessorio selecionada; sem foto de cor nenhuma, a
+              base aparece com a nota de foto ilustrativa. */}
           {tampaIndependente ? (
             // LEGENDA DUPLA (tampa independente): as duas cores escolhidas, uma por
             // linha, com os rotulos do produto. Quando a foto nao mostra a cor de uma
@@ -923,17 +960,17 @@ export default function ProdutoView({
               )}
             </div>
           ) : baseCoresComFoto.length > 0 ? (
-            <div className="corcap" aria-live="polite">
-              <span className="dot" style={{ background: corHex }} />
-              <span className="k">{rotuloBase}</span>
-              <span className="v">{corBaseNome}</span>
-            </div>
+            legendaBase
           ) : temAcessorio && acessorioCoresComFoto.length > 0 ? (
             <div className="corcap" aria-live="polite">
               <span className="dot" style={{ background: corAcessorioHex }} />
               <span className="k">{rotuloAcessorio}</span>
               <span className="v">{corAcessorioNome}</span>
             </div>
+          ) : baseSemFoto ? (
+            // NENHUMA cor do produto tem foto: a legenda mostra a cor escolhida (a
+            // escolha "valeu") e a nota. O selo nunca entra aqui (nao ha foto de cor).
+            legendaBase
           ) : null}
 
           {/* Botoes de midia: navegam ate o slide certo no MESMO carrossel (sem modal). */}
@@ -976,11 +1013,10 @@ export default function ProdutoView({
           </p>
 
           <div className="blk">
-            {/* Seletor de cor BASE (garrafa). Quando ha cor COM foto, mantem as
-                bolinhas atuais (clicar troca a imagem). Quando a base esta ligada
-                mas NENHUMA cor tem foto, o cliente ainda PRECISA escolher a garrafa
-                (senao o item sai com corBase null no CRM): toda cor com hex conhecido
-                vira a bolinha padrao e so a cor sem hex nenhum cai no chip com nome.
+            {/* Seletor de cor BASE (garrafa): TODAS as cores do cadastro. Cor com
+                foto troca a imagem ao clicar; cor sem foto so muda a escolha (a
+                legenda abaixo da foto avisa). Toda cor com hex conhecido vira a
+                bolinha padrao e so a cor sem hex nenhum cai no chip com nome.
                 baseNaoPreencher (cor unica) continua sem seletor. */}
             {baseSelecionavel && baseCoresSelecao.length > 0 && (
               <div ref={baseSelRef} onPointerEnter={preCarregarCorpos} onFocus={preCarregarCorpos}>
@@ -1044,9 +1080,9 @@ export default function ProdutoView({
 
             {/* Seletor de cor ACESSORIO (tampa) INDEPENDENTE: paletas de corpo e tampa
                 disjuntas (ex.: Squeeze 113GC = garrafa padrao + tampa Green Fibras). A
-                tampa tem as PROPRIAS cores (nao espelha a garrafa). Com foto, bolinhas
-                que trocam a imagem; sem foto, bolinha pelo hex (chip so sem hex), igual
-                ao seletor da base. Escolher aqui nao mexe na garrafa. */}
+                tampa tem as PROPRIAS cores (nao espelha a garrafa), todas as do
+                cadastro: com foto, a bolinha troca a imagem; sem foto, so muda a
+                escolha (a legenda dupla avisa). Escolher aqui nao mexe na garrafa. */}
             {temAcessorio && tampaIndependente && acessorioCoresSelecao.length > 0 && (
               <div>
                 <div className="lbl">

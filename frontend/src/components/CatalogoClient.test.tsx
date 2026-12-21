@@ -14,6 +14,7 @@ import CatalogoClient from "./CatalogoClient";
 // (entrava com a 1a cor do cadastro sem o cliente escolher) vira "Escolher cor". Os
 // dois levam para a PDP. Nos demais o item leva a cor que a PDP mostra e a
 // configuracao de impressao do produto, pra /orcamento exigir a escolha.
+// A PDP oferece TODAS as cores do cadastro, com foto ou nao (decisao de 21/12).
 
 // next/link vira um <a> simples (sem o contexto de router do Next no teste).
 vi.mock("next/link", () => ({
@@ -78,7 +79,8 @@ const variasCores = produtoBase({
   coresImpressaoMax: 4,
 });
 // Linha Green Plasticaria (ex.: 846): varias cores cadastradas, a 1a SEM foto e so
-// uma com foto. A PDP so mostra a com foto, entao adiciona direto, com ESSA cor.
+// uma com foto. A PDP mostra TODAS (a sem foto vira opcao de cor sem imagem), entao
+// o card leva para a PDP.
 const umaCorComFoto = produtoBase({
   slug: "regua-846",
   nome: "Regua Uma Foto 846",
@@ -89,6 +91,23 @@ const umaCorComFoto = produtoBase({
   ],
   coresImpressaoMax: 1,
   imagens: ["https://cdn/galeria.webp"],
+});
+// Cor unica (base "nao preencher"): sem seletor na PDP, mesmo com varias cores no
+// cadastro. Adiciona direto, com a cor em que a PDP abre (a 1a COM foto).
+const coresCorUnica = [
+  cor("Green Plasticaria Alaranjado", "30"),
+  cor("Green Plasticaria Azul", "31", "https://cdn/azul.webp"),
+];
+const corUnica = produtoBase({
+  slug: "regua-cor-unica",
+  nome: "Regua Cor Unica",
+  cores: coresCorUnica,
+  coresImpressaoMax: 1,
+  imagens: ["https://cdn/galeria.webp"],
+  variacao: {
+    base: { naoPreencher: true, cores: coresCorUnica },
+    acessorio: { naoPreencher: true, cores: [] },
+  },
 });
 // Tampa independente (ex.: 113GC): garrafa em cores padrao + tampa em Green Fibras.
 const tampaIndependente = produtoBase({
@@ -131,7 +150,15 @@ function renderCatalogo() {
       <CartUIProvider>
         <CartProvider>
           <CatalogoClient
-            produtos={[simples, variasCores, umaCorComFoto, tampaIndependente, espelho, soCromia]}
+            produtos={[
+              simples,
+              variasCores,
+              umaCorComFoto,
+              corUnica,
+              tampaIndependente,
+              espelho,
+              soCromia,
+            ]}
           />
         </CartProvider>
       </CartUIProvider>
@@ -189,14 +216,23 @@ describe("adicionar rapido no CARD do catalogo", () => {
     expect(lerCarrinho()).toHaveLength(0);
   });
 
-  it("varias cores cadastradas mas so UMA com foto: adiciona direto com a cor que a PDP mostra", async () => {
+  it("varias cores cadastradas e so UMA com foto: agora e 'Escolher cor' (a PDP mostra todas)", () => {
     renderCatalogo();
     const c = within(card(umaCorComFoto.nome));
+    const link = c.getByRole("link", { name: "Escolher cor" });
+    expect(link.getAttribute("href")).toBe("/produto/regua-846");
+    expect(c.queryByRole("button", { name: /Adicionar/ })).toBeNull();
+    expect(lerCarrinho()).toHaveLength(0);
+  });
+
+  it("cor unica (sem seletor na PDP): adiciona direto com a cor em que a PDP abre", async () => {
+    renderCatalogo();
+    const c = within(card(corUnica.nome));
     expect(c.queryByRole("link", { name: /Escolher cor/ })).toBeNull();
     fireEvent.click(c.getByRole("button", { name: /Adicionar ao orçamento/ }));
     await waitFor(() => expect(lerCarrinho()).toHaveLength(1));
     const it0 = lerCarrinho()[0];
-    // Nao e a 1a do cadastro ("Alaranjado", sem foto e escondida na PDP).
+    // Nao e a 1a do cadastro ("Alaranjado", sem foto): a PDP abre na cor com foto.
     expect(it0.corBase).toBe("Green Plasticaria Azul");
     expect(it0.imagem).toBe("https://cdn/azul.webp");
     expect(it0.coresImpressaoMax).toBe(1);
@@ -254,9 +290,18 @@ describe("adicionar rapido no QUICKVIEW do catalogo", () => {
     expect(lerCarrinho()).toHaveLength(0);
   });
 
-  it("uma cor escolhivel que nao e a 1a do cadastro: adiciona direto com ela", async () => {
+  it("varias cores cadastradas e so uma com foto: o botao vira link 'Escolher cor' para a PDP", () => {
     renderCatalogo();
     const qv = abrirQuickview(umaCorComFoto.nome);
+    const link = qv.getByRole("link", { name: "Escolher cor" });
+    expect(link.getAttribute("href")).toBe("/produto/regua-846");
+    expect(qv.queryByRole("button", { name: /Adicionar ao orçamento/ })).toBeNull();
+    expect(lerCarrinho()).toHaveLength(0);
+  });
+
+  it("cor unica (sem seletor na PDP): adiciona direto com a cor em que a PDP abre", async () => {
+    renderCatalogo();
+    const qv = abrirQuickview(corUnica.nome);
     fireEvent.click(qv.getByRole("button", { name: /Adicionar ao orçamento/ }));
     await waitFor(() => expect(lerCarrinho()).toHaveLength(1));
     expect(lerCarrinho()[0].corBase).toBe("Green Plasticaria Azul");
