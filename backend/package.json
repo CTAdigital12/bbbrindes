@@ -22,6 +22,7 @@
     "import:cores-impressao": "cross-env NODE_OPTIONS=--no-deprecation PAYLOAD_DB_PUSH=false payload run src/scripts/import-cores-impressao.ts",
     "import:metodos-impressao": "cross-env NODE_OPTIONS=--no-deprecation PAYLOAD_DB_PUSH=false payload run src/scripts/import-metodos-impressao.ts",
     "import:acessorio-espelho": "cross-env NODE_OPTIONS=--no-deprecation PAYLOAD_DB_PUSH=false payload run src/scripts/import-acessorio-espelho.ts",
+    "import:cores-acessorio-espelho": "cross-env NODE_OPTIONS=--no-deprecation PAYLOAD_DB_PUSH=false payload run src/scripts/import-cores-acessorio-espelho.ts",
     "smoke:admin": "playwright test"
   },
   "dependencies": {
