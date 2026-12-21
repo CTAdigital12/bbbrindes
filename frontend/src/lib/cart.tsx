@@ -1,6 +1,13 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 
 // Item do orcamento no modelo cor BASE x ACESSORIO + ate 3 quantidades (task
 // 9910008, reuniao Joy 25/11). O carrinho guarda o VALOR da cor de cada bloco
@@ -68,6 +75,10 @@ type CartContextValue = {
   // `valor` = inteiro 0..max (preso ao max do item), o sentinela CROMIA (so aceito
   // em item com temCromia) ou null (limpa a escolha).
   definirCoresImpressao: (index: number, slot: number, valor: number | null) => void;
+  // Aplica uma transformacao PURA a todos os itens (ex.: sincronizar o item com o
+  // cadastro atual do produto na /orcamento). A funcao devolve o MESMO objeto quando
+  // nao ha o que mudar; se nenhum item mudou, o carrinho nao e regravado.
+  atualizarItens: (transformar: (item: ItemOrcamento) => ItemOrcamento) => void;
   remover: (index: number) => void;
   limpar: () => void;
 };
@@ -82,6 +93,30 @@ const STORAGE_KEY = "bbbrindes:orcamento";
 // Cromia (OR mutuamente exclusivo). So e valido em produto/item com temCromia;
 // fora disso e descartado (vira null ou 0, nunca fica como Cromia).
 export const CROMIA = -1;
+
+// Produto SO CROMIA: nao aceita numero de cores (max 0) e aceita Cromia. O catalogo
+// do CRM so tem a linha Cromia desses produtos (nao existe "sem impressao"), entao a
+// unica escolha possivel e a Cromia: ela vale sozinha, sem o cliente precisar clicar.
+export function ehSoCromia(it: Pick<ItemOrcamento, "coresImpressaoMax" | "temCromia">): boolean {
+  const max = typeof it.coresImpressaoMax === "number" ? it.coresImpressaoMax : 0;
+  return max < 1 && it.temCromia === true;
+}
+
+// Saneia a escolha de cores de impressao de UMA faixa contra a configuracao do
+// produto (max + Cromia). So Cromia: sempre CROMIA (converte tambem o "sem
+// impressao" salvo por um carrinho antigo). Cromia so passa em produto com Cromia.
+// Numero precisa ser inteiro 0..max. Qualquer outra coisa vira null (sem escolha).
+export function sanearEscolhaImpressao(
+  v: unknown,
+  coresImpressaoMax: number,
+  temCromia: boolean,
+): number | null {
+  if (ehSoCromia({ coresImpressaoMax, temCromia })) return CROMIA;
+  if (temCromia && v === CROMIA) return CROMIA;
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= coresImpressaoMax
+    ? v
+    : null;
+}
 
 // Soma as quantidades validas (> 0) de um item.
 export const somaQtds = (qtds: number[]): number =>
@@ -116,7 +151,10 @@ export function rotuloCoresImpr(n: number | null | undefined): string {
 export function coresImprEfetiva(it: ItemOrcamento, slot: number): number | null {
   const max = typeof it.coresImpressaoMax === "number" ? it.coresImpressaoMax : 0;
   const v = it.coresImpressao?.[slot];
-  // Cromia e uma escolha valida (mesmo com max 0: produto so "Sem impressao"/Cromia).
+  // So Cromia (max 0 + temCromia): a Cromia e a UNICA opcao, entao vale sempre, mesmo
+  // que o item salvo traga null ou 0 ("sem impressao" de um carrinho antigo).
+  if (ehSoCromia(it)) return CROMIA;
+  // Cromia e uma escolha valida em produto com Cromia.
   if (it.temCromia && v === CROMIA) return CROMIA;
   // Sem impressao configuravel (max 0) e sem Cromia: so resta "Sem impressao" (0).
   if (max <= 0 && !it.temCromia) return 0;
@@ -146,21 +184,14 @@ export function normalizarItem(raw: ItemLegado): ItemOrcamento {
       : 0;
   // Alinha coresImpressao a qtds: para cada faixa mantida, preserva a escolha salva
   // (inteiro 0..max) ou cai em null (nao escolhido). Item legado (sem o campo) vira
-  // tudo null; com max 0 isso nao trava nada (coresImprEfetiva devolve 0).
+  // tudo null; com max 0 isso nao trava nada (coresImprEfetiva devolve 0). O
+  // sentinela CROMIA passa intacto SO quando o produto/item tem Cromia; e produto SO
+  // CROMIA grava CROMIA em toda faixa (ver sanearEscolhaImpressao).
   const temCromia = raw.temCromia === true;
   const ciBruto = Array.isArray(raw.coresImpressao) ? raw.coresImpressao : [];
-  const coresImpressao = pares.map(({ i }) => {
-    const v = ciBruto[i];
-    // O sentinela CROMIA passa intacto SO quando o produto/item tem Cromia; num
-    // produto sem Cromia um CROMIA perdido cai no filtro abaixo e vira null.
-    if (temCromia && v === CROMIA) return CROMIA;
-    return typeof v === "number" &&
-      Number.isInteger(v) &&
-      v >= 0 &&
-      v <= coresImpressaoMax
-      ? v
-      : null;
-  });
+  const coresImpressao = pares.map(({ i }) =>
+    sanearEscolhaImpressao(ciBruto[i], coresImpressaoMax, temCromia),
+  );
   return {
     produtoSlug: typeof raw.produtoSlug === "string" ? raw.produtoSlug : "",
     nome: typeof raw.nome === "string" ? raw.nome : "",
@@ -241,6 +272,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
         while (ci.length < qtds.length) ci.push(null);
         ci.length = qtds.length;
         if (qtds[slot] === 0) ci[slot] = null;
+        // So Cromia: faixa com quantidade ja nasce com a unica escolha possivel.
+        else if (ehSoCromia(it)) ci[slot] = CROMIA;
         return { ...it, qtds, coresImpressao: ci };
       }),
     );
@@ -255,8 +288,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const ci = (it.coresImpressao ?? []).slice(0, 3);
         // Alinha o array ao tamanho de qtds antes de gravar a escolha do slot.
         while (ci.length < it.qtds.length) ci.push(null);
-        ci[slot] =
-          valor === null
+        ci[slot] = ehSoCromia(it)
+          ? // So Cromia: nao existe outra escolha (nem "sem impressao", nem limpar).
+            CROMIA
+          : valor === null
             ? null
             : it.temCromia && valor === CROMIA
               ? // Cromia: so aceita em item com temCromia; passa intacta (ignora o max).
@@ -266,6 +301,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
       }),
     );
   }
+
+  // Estavel (useCallback) para poder entrar em dependencias de efeito de quem usa.
+  const atualizarItens = useCallback(
+    (transformar: (item: ItemOrcamento) => ItemOrcamento) => {
+      setItens((atual) => {
+        const novos = atual.map(transformar);
+        return novos.every((n, i) => n === atual[i]) ? atual : novos;
+      });
+    },
+    [],
+  );
 
   function remover(index: number) {
     setItens((atual) => atual.filter((_, i) => i !== index));
@@ -287,6 +333,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         adicionar,
         alterarQuantidade,
         definirCoresImpressao,
+        atualizarItens,
         remover,
         limpar,
       }}

@@ -11,8 +11,13 @@
 // SEM estado proprio: a persistencia mora em quem usa (na PDP o ProdutoView guarda a
 // escolha por faixa; na /orcamento grava direto no carrinho via definirCoresImpressao).
 // Com max <= 0 E sem Cromia nao renderiza nada (produto sem impressao configuravel).
+// SO CROMIA (max <= 0 E temCromia): a unica opcao e "Cromia", ja selecionada, sem
+// "Sem impressao" (o catalogo do CRM so tem a linha Cromia desses produtos). Nesse
+// caso o seletor AVISA o dono do estado (onEscolher(CROMIA)) assim que monta, pra a
+// escolha valer sem o cliente clicar em nada.
 // Classes no design-system.css (.impr, .impr-lbl, .impr-select-wrap, .impr-select, .impr-warn).
 
+import { useEffect } from "react";
 import { CROMIA } from "@/lib/cart";
 
 const fmt = (n: number) => n.toLocaleString("pt-BR");
@@ -53,12 +58,22 @@ export default function SeletorCoresImpressao({
   temCromia?: boolean;
 }) {
   const maxSeguro = Number.isFinite(max) && max > 0 ? Math.trunc(max) : 0;
+  // SO CROMIA: sem numero de cores e com Cromia. A Cromia e a unica escolha possivel.
+  const soCromia = maxSeguro <= 0 && !!temCromia;
+  // Grava a Cromia no dono do estado quando ele ainda nao a tem (PDP abre com a
+  // faixa em null; item antigo pode trazer 0). Depois de gravada, `valor` vira
+  // CROMIA e o efeito nao chama mais nada (sem laco).
+  useEffect(() => {
+    if (soCromia && valor !== CROMIA) onEscolher(CROMIA);
+  }, [soCromia, valor, onEscolher]);
   // So esconde quando NAO ha nenhuma opcao configuravel (sem numero de cores e sem
-  // Cromia). Produto com Cromia renderiza mesmo com max 0 (opcoes: Sem impressao + Cromia).
+  // Cromia). Produto so Cromia renderiza com a opcao unica "Cromia".
   if (maxSeguro <= 0 && !temCromia) return null;
-  const opcoes = Array.from({ length: maxSeguro + 1 }, (_, i) => i);
+  const opcoes = soCromia ? [CROMIA] : Array.from({ length: maxSeguro + 1 }, (_, i) => i);
   // "Cromia" entra DEPOIS do numero maximo, como ultima opcao.
-  if (temCromia) opcoes.push(CROMIA);
+  if (temCromia && !soCromia) opcoes.push(CROMIA);
+  // So Cromia mostra sempre "Cromia" (mesmo antes de o dono do estado receber o aviso).
+  const valorSelect = soCromia ? String(CROMIA) : valor === null ? "" : String(valor);
   const rotuloId = idGrupo ? `${idGrupo}-lbl` : undefined;
   const selectId = idGrupo ? `${idGrupo}-sel` : undefined;
   // Texto do rotulo tambem como aria-label do select, para quando o <label> visivel
@@ -68,7 +83,7 @@ export default function SeletorCoresImpressao({
       ? `Cores de impressão para ${fmt(qtd)} unidades`
       : "Cores de impressão";
   return (
-    <div className={`impr${compacto ? " impr-sm" : ""}${erro ? " impr-err" : ""}`}>
+    <div className={`impr${compacto ? " impr-sm" : ""}${erro && !soCromia ? " impr-err" : ""}`}>
       {!semRotulo && (
         <label className="impr-lbl" id={rotuloId} htmlFor={selectId}>
           Cores de impressão
@@ -80,16 +95,18 @@ export default function SeletorCoresImpressao({
       <div className="impr-select-wrap">
         <select
           id={selectId}
-          className={`impr-select${valor !== null ? " on" : ""}`}
-          value={valor === null ? "" : String(valor)}
+          className={`impr-select${valorSelect !== "" ? " on" : ""}`}
+          value={valorSelect}
           onChange={(e) => onEscolher(Number(e.target.value))}
           aria-labelledby={semRotulo ? undefined : rotuloId}
           aria-label={semRotulo ? rotuloTexto : undefined}
-          aria-invalid={erro ? true : undefined}
+          aria-invalid={erro && !soCromia ? true : undefined}
         >
-          <option value="" disabled>
-            Selecione
-          </option>
+          {!soCromia && (
+            <option value="" disabled>
+              Selecione
+            </option>
+          )}
           {opcoes.map((n) => (
             <option key={n} value={n}>
               {rotuloOpcao(n)}
@@ -97,7 +114,7 @@ export default function SeletorCoresImpressao({
           ))}
         </select>
       </div>
-      {erro && (
+      {erro && !soCromia && (
         <div className="impr-warn" role="alert">
           Escolha o número de cores de impressão desta faixa.
         </div>
