@@ -441,6 +441,88 @@ describe("rede de seguranca: carrinho salvo conferido contra o cadastro atual", 
     await screen.findByText("Seu orçamento está vazio");
   });
 
+  it("item ja acusado pelo cadastro continua travado quando a conferencia do envio falha (consulta vencida + rede fora)", async () => {
+    // A primeira barreira (item ja marcado ao abrir a pagina) tem que segurar sozinha:
+    // a conferencia de dentro do envio e falha aberta e, sem rede, nao acusa nada.
+    semearCarrinho([item113({ corAcessorio: "Preto" })]);
+    let rede = true;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "POST") return json({ ok: true });
+      void input;
+      if (!rede) throw new TypeError("Failed to fetch");
+      return json({ docs: [doc113] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPagina();
+    await screen.findByText("Squeeze 550 Green Fibras");
+    await screen.findByText(ITEM_TRAVA);
+
+    // Passam 3 minutos (a consulta guardada vence) e a rede cai.
+    const agora = Date.now();
+    const relogio = vi.spyOn(Date, "now").mockReturnValue(agora + 3 * 60 * 1000);
+    rede = false;
+    try {
+      preencherFormulario();
+      enviar();
+      await screen.findByText(RESUMO);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+      expect(push).not.toHaveBeenCalled();
+    } finally {
+      relogio.mockRestore();
+    }
+  });
+
+  // SEGUNDA conferencia (a de dentro do envio): a consulta ao abrir a pagina falhou,
+  // entao nada foi marcado; a do clique responde e tem que barrar sozinha.
+  describe("a consulta ao abrir falhou e a do clique respondeu", () => {
+    const docCopo: DocCadastro = {
+      slug: "copo-200",
+      cores: [{ nome: "Azul" }],
+      coresImpressaoMax: 2,
+      quantidadeMinima: 500,
+    };
+    const copoSalvo = (over: Partial<ItemOrcamento> = {}): Partial<ItemOrcamento> => ({
+      produtoSlug: "copo-200",
+      nome: "Copo 200",
+      corBase: "Azul",
+      qtds: [500],
+      quantidadeMinima: 100,
+      coresImpressao: [1],
+      coresImpressaoMax: 2,
+      ...over,
+    });
+    it.each([
+      ["cor que nao bate com o cadastro", [item113({ corAcessorio: "Preto" })], [doc113], "Squeeze 550 Green Fibras", ITEM_TRAVA],
+      ["quantidade abaixo do minimo atual do cadastro", [copoSalvo({ qtds: [100] })], [docCopo], "Copo 200", /Cada quantidade deve ser no mínimo 500 unidades/],
+      ["faixa sem escolha de impressao depois de sincronizar", [copoSalvo({ coresImpressao: undefined, coresImpressaoMax: undefined })], [docCopo], "Copo 200", /escolha as cores de impressão da faixa de 500 unidades/],
+    ])("%s: nada e enviado", async (_nome, itens, docs, nome, aviso) => {
+      semearCarrinho(itens);
+      let consultas = 0;
+      const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if ((init?.method ?? "GET") === "POST") return json({ ok: true });
+        void input;
+        consultas++;
+        if (consultas === 1) throw new TypeError("Failed to fetch");
+        return json({ docs });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      renderPagina();
+      await screen.findByText(nome);
+      await waitFor(() => expect(consultas).toBe(1));
+      expect(screen.queryByText(ITEM_TRAVA)).toBeNull();
+
+      preencherFormulario();
+      enviar();
+      await screen.findByText(RESUMO);
+      expect(screen.getAllByText(aviso).length).toBeGreaterThan(0);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(consultas).toBe(2);
+      expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+      expect(push).not.toHaveBeenCalled();
+    });
+  });
+
   it("composto sem a cor da tampa (item do adicionar rapido antigo) fica marcado e nao envia", async () => {
     semearCarrinho([item113({ corAcessorio: undefined, rotuloAcessorio: undefined })]);
     const fetchMock = mockFetch({ cadastro: [doc113] });
@@ -844,6 +926,36 @@ describe("avisos de bloqueio: o cliente ve que o pedido NAO foi enviado", () => 
     within(falha).getByText(/Não foi possível enviar agora/);
     within(falha).getByRole("link", { name: "Falar no WhatsApp" });
     expect(push).not.toHaveBeenCalled();
+  });
+
+  // A trava de cores de impressao tem que barrar o envio SOZINHA, na primeira
+  // barreira: com a consulta do cadastro indisponivel a segunda conferencia nao roda
+  // (falha aberta), entao nada mais seguraria a faixa sem escolha.
+  it.each([
+    ["a consulta rejeita (rede)", "falha" as const],
+    ["a consulta responde sem a lista", undefined],
+  ])("faixa com quantidade e SEM escolha de impressao nao envia quando %s", async (_nome, cadastro) => {
+    semearCarrinho([copo({ coresImpressao: [null] })]);
+    const fetchMock = mockFetch({ cadastro });
+    renderPagina();
+    await screen.findByText("Copo 200");
+    const seletor = screen.getByLabelText("Cores de impressão para 100 unidades") as HTMLSelectElement;
+    expect(seletor.value).toBe("");
+
+    preencherFormulario();
+    enviar();
+    const resumo = (await screen.findByText(RESUMO)).closest(".orc-resumo") as HTMLElement;
+    within(resumo).getByText(/escolha as cores de impressão da faixa de 100 unidades/);
+    // Da tempo de qualquer envio indevido acontecer antes de contar.
+    await waitFor(() => expect(consultasCadastro(fetchMock).length).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(posts(fetchMock)).toHaveLength(0);
+    expect(push).not.toHaveBeenCalled();
+
+    // Feita a escolha, o pedido vai (a trava nao ficou mais rigida do que era).
+    fireEvent.change(seletor, { target: { value: "1" } });
+    enviar();
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
   });
 
   it("escolha lembrada nao volta em outra faixa: depois de recarregar, a faixa redigitada pede a escolha e nada e enviado", async () => {
