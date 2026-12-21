@@ -7,7 +7,7 @@ import { useNomeCategoria } from "@/lib/categorias-context";
 import { nb } from "@/data/home-joy";
 import { useCart } from "@/lib/cart";
 import { useCartUI } from "@/lib/cart-ui";
-import { itemQuickAdd, precisaEscolherCoresNaPdp } from "@/lib/quickAdd";
+import { itemQuickAdd, rotuloIrParaPdp } from "@/lib/quickAdd";
 import Icon from "@/components/Icon";
 
 // Minimo de pedido PADRAO: usado so como fallback quando o produto nao traz
@@ -17,26 +17,28 @@ const MIN_PADRAO = 100;
 
 // Quick-add (.qa do mockup): botao "Adicionar ao orcamento" que aparece no hover
 // do card. Fica num componente proprio para que so o catalogo (quickActions)
-// assine o carrinho; na home o card nao chama useCart. Adiciona a 1a cor com o
-// minimo do produto, e abre a gaveta de orcamento (como o addToCart() do mockup).
-// EXCECAO: produto com acessorio/tampa (2a cor a escolher) nao adiciona direto, o
-// botao vira "Escolher cores" e leva para a PDP (ver lib/quickAdd).
+// assine o carrinho; na home o card nao chama useCart. So adiciona direto quando
+// NAO ha cor a escolher (no maximo uma cor escolhivel e sem acessorio); ai abre a
+// gaveta de orcamento (como o addToCart() do mockup).
+// Havendo escolha de cor (acessorio/tampa, ou mais de uma cor na PDP) o botao vira
+// "Escolher cores" / "Escolher cor" e leva para a PDP (regra em lib/quickAdd).
 function QuickAdd({ produto }: { produto: Produto }) {
   const { adicionar } = useCart();
   const { abrir } = useCartUI();
 
-  if (precisaEscolherCoresNaPdp(produto)) {
+  const rotuloPdp = rotuloIrParaPdp(produto);
+  if (rotuloPdp) {
     return (
       <div className="qa">
         <Link className="btn btn-cta btn-sm btn-block" href={`/produto/${produto.slug}`}>
           <Icon name="palette" />
-          <span>Escolher cores</span>
+          <span>{rotuloPdp}</span>
         </Link>
       </div>
     );
   }
 
-  // Adiciona a 1a cor base + 1a quantidade = minimo do produto (100 por padrao
+  // Adiciona a unica cor escolhivel + 1a quantidade = minimo do produto (100 por padrao
   // quando o produto nao traz quantidadeMinima), e abre a gaveta de orcamento
   // (comportamento do addToCart() do mockup). O badge do header ja incrementa
   // pelo CartProvider. O item leva o minimo e a configuracao de impressao do

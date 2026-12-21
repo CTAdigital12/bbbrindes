@@ -10,7 +10,7 @@ import { produtosDaCampanha } from "@/lib/campanhas-vitrine";
 import { produtos as produtosMock } from "@/data/produtos";
 import { useCart } from "@/lib/cart";
 import { useCartUI } from "@/lib/cart-ui";
-import { itemQuickAdd, precisaEscolherCoresNaPdp } from "@/lib/quickAdd";
+import { itemQuickAdd, rotuloIrParaPdp } from "@/lib/quickAdd";
 import { imgSrc } from "@/lib/asset";
 import { WA, nb } from "@/data/home-joy";
 import Icon from "@/components/Icon";
@@ -154,7 +154,8 @@ export default function CatalogoClient({
 
   // Adicionar rapido do quickview: mesmo item do botao do card (lib/quickAdd), ja
   // com a configuracao de impressao do produto pra /orcamento exigir a escolha.
-  // Produto com acessorio/tampa nao passa por aqui: o botao vira link pra PDP.
+  // Produto com cor a escolher (acessorio/tampa ou mais de uma cor) nao passa por
+  // aqui: o botao vira link pra PDP.
   function adicionarQuickview(p: Produto) {
     adicionar(itemQuickAdd(p));
     // Fecha o quickview e abre a gaveta de orcamento (como o addToCart do mockup).
@@ -422,16 +423,17 @@ export default function CatalogoClient({
                 )}
                 <span className="chip chip-sage">Uso permanente</span>
               </div>
-              {precisaEscolherCoresNaPdp(qvProduto) ? (
-                // Produto com acessorio/tampa: a 2a cor so e escolhida na PDP, entao
-                // o botao leva pra la em vez de adicionar um item incompleto.
+              {rotuloIrParaPdp(qvProduto) ? (
+                // Produto com cor a escolher (acessorio/tampa, ou mais de uma cor na
+                // PDP): a escolha so e feita na PDP, entao o botao leva pra la em vez
+                // de adicionar um item incompleto ou com cor que o cliente nao escolheu.
                 <Link
                   className="btn btn-cta btn-lg"
                   style={{ marginTop: "auto" }}
                   href={`/produto/${qvProduto.slug}`}
                 >
                   <Icon name="palette" />
-                  Escolher cores
+                  {rotuloIrParaPdp(qvProduto)}
                 </Link>
               ) : (
                 <button
