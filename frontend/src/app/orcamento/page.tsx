@@ -201,13 +201,28 @@ export default function OrcamentoPage() {
     if (!resumo) return;
     const campo = focoRef.current ? document.getElementById(focoRef.current) : null;
     (campo ?? resumo).focus({ preventScroll: true });
-    // So rola se o resumo nao estiver inteiro na tela (abaixo do cabecalho fixo, cuja
-    // altura vem do scroll-margin-top do proprio resumo no CSS).
+    // So rola o necessario. O resumo manda: ele tem que ficar inteiro na tela, abaixo
+    // do cabecalho fixo (a altura livre vem do scroll-margin-top do resumo no CSS). Se
+    // sobrar espaco, a tela desce ate mostrar tambem o campo em foco e o texto de erro
+    // dele, sem nunca empurrar o resumo para fora.
     const r = resumo.getBoundingClientRect();
     const topoLivre = parseFloat(window.getComputedStyle(resumo).scrollMarginTop) || 0;
-    const foraDaTela = r.top < topoLivre || r.bottom > window.innerHeight;
-    if (foraDaTela && typeof resumo.scrollIntoView === "function") {
-      resumo.scrollIntoView({ behavior: "smooth", block: "start" });
+    const folga = 16;
+    let delta = 0;
+    if (r.top < topoLivre) {
+      delta = r.top - topoLivre;
+    } else {
+      const erroDoCampo = campo ? document.getElementById(`${campo.id}-erro`) : null;
+      const base = Math.max(
+        r.bottom,
+        (erroDoCampo ?? campo)?.getBoundingClientRect().bottom ?? 0,
+      );
+      if (base + folga > window.innerHeight) {
+        delta = Math.min(base + folga - window.innerHeight, r.top - topoLivre);
+      }
+    }
+    if (delta !== 0 && typeof window.scrollBy === "function") {
+      window.scrollBy({ top: delta, behavior: "smooth" });
     }
   }, [bloqueios]);
 

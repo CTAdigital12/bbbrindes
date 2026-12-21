@@ -671,7 +671,7 @@ h2.h{font-size:24px;letter-spacing:-.02em;font-weight:600;margin:0 0 16px}
    verde de "tudo certo". .fld-erro e o texto de erro embaixo do campo. Cores que o
    site ja usa: #fff1e1 (fundo laranja claro), #9a4b00 (texto de aviso), #c9473f
    (erro), #e8f0da (verde claro). */
-.orc-aviso{display:flex;gap:10px;align-items:flex-start;background:#fff1e1;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.45;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--orange-2);outline:none;scroll-margin-top:150px}
+.orc-aviso{display:flex;gap:10px;align-items:flex-start;background:#fff1e1;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.45;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--orange-2);outline:none;scroll-margin-top:150px;scroll-margin-bottom:20px}
 .orc-aviso > .ic{width:22px;height:22px;color:#c9473f;margin-top:1px}
 .orc-aviso-txt{display:grid;gap:6px;min-width:0}
 .orc-aviso b,.oi .orc-aviso b{display:block;font-size:14.5px;font-weight:700;color:#9a4b00}
