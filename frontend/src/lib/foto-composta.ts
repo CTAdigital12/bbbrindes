@@ -16,6 +16,15 @@
 
 import type { Produto } from "@/lib/types";
 
+// CHAVE da foto composta na PDP. Esta DESLIGADA: a composta e uma montagem de duas
+// fotos (corpo do produto irmao + tampa do proprio produto) e o cliente ainda nao
+// aprovou mostrar montagem. Desligada, a PDP dos 10 produtos se comporta como a dos
+// outros produtos de tampa independente: foto normal, e a legenda dupla avisa com o
+// selo "nao aparece na foto" a cor que a foto nao mostra.
+// Para RELIGAR: trocar para `true` (resolver, PalcoComposto, tabela de medidas e
+// script continuam no repo, so nao sao usados).
+export const FOTO_COMPOSTA_ATIVA: boolean = false;
+
 // Retangulo de encaixe da foto de corpo, em % do quadro da foto de tampa:
 // [esquerda, topo, largura, altura].
 export type RetanguloCorpo = [number, number, number, number];
@@ -97,4 +106,17 @@ export function resolverFotoComposta(
     tampas,
     corpos,
   };
+}
+
+// O que a pagina do produto (page.tsx) passa pra PDP: a composta resolvida quando a
+// chave esta ligada, undefined quando esta desligada (nem chega a cruzar as fotos).
+// `ativa` so existe como parametro pra poder testar os dois lados da chave.
+export function fotoCompostaDaPagina(
+  produto: Produto,
+  catalogo: Produto[],
+  medidas: Record<string, MedidaFotoComposta>,
+  ativa: boolean = FOTO_COMPOSTA_ATIVA,
+): FotoComposta | undefined {
+  if (!ativa) return undefined;
+  return resolverFotoComposta(produto, catalogo, medidas);
 }
