@@ -6,7 +6,9 @@ import {
   useCart,
   coresDoItem,
   coresImprEfetiva,
+  ehSoCromia,
   rotuloCoresImpr,
+  sanearEscolhaImpressao,
   somaQtds,
   normalizarItem,
   CROMIA,
@@ -320,5 +322,95 @@ describe("Cromia (sentinela CROMIA, OR exclusivo com o numero de cores)", () => 
     const segunda = montar();
     expect(segunda.result.current.itens[0].temCromia).toBe(true);
     expect(segunda.result.current.itens[0].coresImpressao?.[0]).toBe(CROMIA);
+  });
+});
+
+// Produto SO CROMIA (coresImpressaoMax 0 + temCromia): o catalogo do CRM so tem a
+// linha Cromia, entao "sem impressao" nao existe. A Cromia vale sozinha, sem clique,
+// inclusive em item antigo salvo como "sem impressao".
+describe("produto so Cromia (max 0 + temCromia)", () => {
+  it("ehSoCromia so e verdadeiro sem numero de cores e com Cromia", () => {
+    expect(ehSoCromia({ coresImpressaoMax: 0, temCromia: true })).toBe(true);
+    expect(ehSoCromia({ temCromia: true })).toBe(true);
+    expect(ehSoCromia({ coresImpressaoMax: 2, temCromia: true })).toBe(false);
+    expect(ehSoCromia({ coresImpressaoMax: 0, temCromia: false })).toBe(false);
+    expect(ehSoCromia({ coresImpressaoMax: 0 })).toBe(false);
+  });
+
+  it("sanearEscolhaImpressao: so Cromia sempre devolve CROMIA; nos demais mantem as regras", () => {
+    expect(sanearEscolhaImpressao(0, 0, true)).toBe(CROMIA);
+    expect(sanearEscolhaImpressao(null, 0, true)).toBe(CROMIA);
+    expect(sanearEscolhaImpressao(undefined, 0, true)).toBe(CROMIA);
+    // Produto com numero de cores E Cromia: 0 ("sem impressao") continua valido.
+    expect(sanearEscolhaImpressao(0, 3, true)).toBe(0);
+    expect(sanearEscolhaImpressao(CROMIA, 3, true)).toBe(CROMIA);
+    expect(sanearEscolhaImpressao(CROMIA, 3, false)).toBeNull();
+    expect(sanearEscolhaImpressao(9, 3, false)).toBeNull();
+    expect(sanearEscolhaImpressao(undefined, 3, false)).toBeNull();
+  });
+
+  it("normalizarItem converte 'sem impressao' (0) e escolha vazia em Cromia", () => {
+    const n = normalizarItem({
+      produtoSlug: "chaveiro-1148",
+      nome: "Chaveiro 1148",
+      qtds: [100, 200, 300],
+      coresImpressao: [0, null, CROMIA],
+      coresImpressaoMax: 0,
+      temCromia: true,
+    });
+    expect(n.coresImpressao).toEqual([CROMIA, CROMIA, CROMIA]);
+  });
+
+  it("coresImprEfetiva devolve CROMIA mesmo com null ou 0 salvos", () => {
+    expect(coresImprEfetiva(item({ coresImpressaoMax: 0, temCromia: true, coresImpressao: [null] }), 0)).toBe(CROMIA);
+    expect(coresImprEfetiva(item({ coresImpressaoMax: 0, temCromia: true, coresImpressao: [0] }), 0)).toBe(CROMIA);
+    expect(coresImprEfetiva(item({ coresImpressaoMax: 0, temCromia: true }), 0)).toBe(CROMIA);
+  });
+
+  it("adicionar sem escolha (adicionar rapido) ja grava Cromia; faixa nova tambem", () => {
+    const { result } = montar();
+    act(() => result.current.adicionar(item({ qtds: [100], coresImpressaoMax: 0, temCromia: true })));
+    expect(result.current.itens[0].coresImpressao).toEqual([CROMIA]);
+    // Faixa nova com quantidade nasce em Cromia; faixa zerada perde a escolha.
+    act(() => result.current.alterarQuantidade(0, 1, 300));
+    expect(result.current.itens[0].coresImpressao).toEqual([CROMIA, CROMIA]);
+    act(() => result.current.alterarQuantidade(0, 1, 0));
+    expect(result.current.itens[0].coresImpressao).toEqual([CROMIA, null]);
+  });
+
+  it("definirCoresImpressao nao deixa sair da Cromia (nem 'sem impressao', nem limpar)", () => {
+    const { result } = montar();
+    act(() => result.current.adicionar(item({ qtds: [100], coresImpressaoMax: 0, temCromia: true })));
+    act(() => result.current.definirCoresImpressao(0, 0, 0));
+    expect(result.current.itens[0].coresImpressao?.[0]).toBe(CROMIA);
+    act(() => result.current.definirCoresImpressao(0, 0, null));
+    expect(result.current.itens[0].coresImpressao?.[0]).toBe(CROMIA);
+  });
+
+  it("produto com numero de cores E Cromia nao muda: escolha continua obrigatoria", () => {
+    const { result } = montar();
+    act(() => result.current.adicionar(item({ qtds: [100], coresImpressaoMax: 3, temCromia: true })));
+    expect(result.current.itens[0].coresImpressao).toEqual([null]);
+    expect(coresImprEfetiva(result.current.itens[0], 0)).toBeNull();
+  });
+});
+
+describe("atualizarItens (sincronizacao com o cadastro)", () => {
+  it("aplica a transformacao em todos os itens e persiste", () => {
+    const { result } = montar();
+    act(() => result.current.adicionar(item({ corBase: "Azul" })));
+    act(() => result.current.adicionar(item({ corBase: "Verde" })));
+    act(() => result.current.atualizarItens((it) => ({ ...it, quantidadeMinima: 500 })));
+    expect(result.current.itens.map((i) => i.quantidadeMinima)).toEqual([500, 500]);
+    const salvo = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "[]") as ItemOrcamento[];
+    expect(salvo.map((i) => i.quantidadeMinima)).toEqual([500, 500]);
+  });
+
+  it("mantem a MESMA lista quando nenhum item muda (nao regrava o carrinho)", () => {
+    const { result } = montar();
+    act(() => result.current.adicionar(item()));
+    const antes = result.current.itens;
+    act(() => result.current.atualizarItens((it) => it));
+    expect(result.current.itens).toBe(antes);
   });
 });

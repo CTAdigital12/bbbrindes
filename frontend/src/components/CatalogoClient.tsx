@@ -10,6 +10,7 @@ import { produtosDaCampanha } from "@/lib/campanhas-vitrine";
 import { produtos as produtosMock } from "@/data/produtos";
 import { useCart } from "@/lib/cart";
 import { useCartUI } from "@/lib/cart-ui";
+import { itemQuickAdd, precisaEscolherCoresNaPdp } from "@/lib/quickAdd";
 import { imgSrc } from "@/lib/asset";
 import { WA, nb } from "@/data/home-joy";
 import Icon from "@/components/Icon";
@@ -151,18 +152,11 @@ export default function CatalogoClient({
     setQvProduto(null);
   }
 
+  // Adicionar rapido do quickview: mesmo item do botao do card (lib/quickAdd), ja
+  // com a configuracao de impressao do produto pra /orcamento exigir a escolha.
+  // Produto com acessorio/tampa nao passa por aqui: o botao vira link pra PDP.
   function adicionarQuickview(p: Produto) {
-    const minProduto = p.quantidadeMinima ?? 100;
-    adicionar({
-      produtoSlug: p.slug,
-      nome: p.nome,
-      corBase: p.cores?.[0]?.nome || undefined,
-      rotuloBase: p.variacao?.base?.rotulo || undefined,
-      qtds: [minProduto],
-      quantidadeMinima: minProduto,
-      imagem: p.imagens?.[0],
-      codigoSite: p.codigoSite,
-    });
+    adicionar(itemQuickAdd(p));
     // Fecha o quickview e abre a gaveta de orcamento (como o addToCart do mockup).
     setQvProduto(null);
     abrir();
@@ -428,15 +422,28 @@ export default function CatalogoClient({
                 )}
                 <span className="chip chip-sage">Uso permanente</span>
               </div>
-              <button
-                type="button"
-                className="btn btn-cta btn-lg"
-                style={{ marginTop: "auto" }}
-                onClick={() => adicionarQuickview(qvProduto)}
-              >
-                <Icon name="plus" />
-                Adicionar ao orçamento
-              </button>
+              {precisaEscolherCoresNaPdp(qvProduto) ? (
+                // Produto com acessorio/tampa: a 2a cor so e escolhida na PDP, entao
+                // o botao leva pra la em vez de adicionar um item incompleto.
+                <Link
+                  className="btn btn-cta btn-lg"
+                  style={{ marginTop: "auto" }}
+                  href={`/produto/${qvProduto.slug}`}
+                >
+                  <Icon name="palette" />
+                  Escolher cores
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-cta btn-lg"
+                  style={{ marginTop: "auto" }}
+                  onClick={() => adicionarQuickview(qvProduto)}
+                >
+                  <Icon name="plus" />
+                  Adicionar ao orçamento
+                </button>
+              )}
               <Link className="link" href={`/produto/${qvProduto.slug}`}>
                 Ver detalhes do produto <Icon name="arrow-right" />
               </Link>
