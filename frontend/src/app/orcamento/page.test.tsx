@@ -99,8 +99,14 @@ function renderPagina() {
 const enviar = () =>
   fireEvent.click(screen.getByRole("button", { name: /Enviar pedido de orçamento/i }));
 
+// Textos fixos dos avisos de bloqueio.
+const RESUMO = /Seu pedido ainda NÃO foi enviado/;
+const ITEM_TRAVA = /Este item trava o envio do pedido/;
+
 beforeEach(() => {
   window.localStorage.clear();
+  // O rascunho do formulario mora no sessionStorage: zera entre os testes.
+  window.sessionStorage.clear();
   push.mockClear();
 });
 // vitest.config nao liga globals, entao o auto-cleanup do testing-library nao roda:
@@ -236,9 +242,17 @@ describe("rede de seguranca: composto sem cor da base", () => {
     preencherFormulario();
     enviar();
 
-    // Envio bloqueado: nenhum POST e a mensagem de erro aparece.
-    await screen.findByText(/sem a cor da base/i);
+    // Envio bloqueado: nenhum POST, o resumo avisa e o item traz o motivo e o botao
+    // de remover.
+    await screen.findByText(RESUMO);
+    expect(screen.getByText(/Este item está sem a cor da base/)).toBeTruthy();
     expect(posts(fetchMock)).toHaveLength(0);
+
+    // Um clique no botao do aviso tira o item (carrinho vazio).
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remover este item: Squeeze 550 Green Fibras" }),
+    );
+    await screen.findByText("Seu orçamento está vazio");
   });
 });
 
@@ -272,7 +286,7 @@ describe("rede de seguranca: quantidade", () => {
     enviar();
 
     await screen.findByText(/Informe a quantidade deste item \(mínimo de 100 unidades\)/);
-    await screen.findByText(/Revise as quantidades na lista de itens/);
+    await screen.findByText(RESUMO);
     expect(posts(fetchMock)).toHaveLength(0);
   });
 
@@ -408,15 +422,18 @@ describe("rede de seguranca: carrinho salvo conferido contra o cadastro atual", 
     renderPagina();
     await screen.findByText("Squeeze 550 Green Fibras");
 
-    // O item ja aparece marcado ao abrir a pagina, com link para a PDP.
-    const aviso = await screen.findByText(/Este item precisa ser atualizado/);
-    const link = within(aviso).getByRole("link", { name: "Reabrir o produto" });
+    // O item ja aparece marcado ao abrir a pagina: diz que trava o envio, traz o
+    // botao de remover e o caminho pra refazer na PDP.
+    const aviso = (await screen.findByText(ITEM_TRAVA)).closest(".orc-aviso") as HTMLElement;
+    within(aviso).getByText(/As cores salvas neste item não batem com o cadastro atual/);
+    within(aviso).getByRole("button", { name: "Remover este item: Squeeze 550 Green Fibras" });
+    const link = within(aviso).getByRole("link", { name: "Remover e escolher as cores de novo" });
     expect(link.getAttribute("href")).toBe(`/produto/${SLUG_113}`);
 
     preencherFormulario();
     enviar();
 
-    await screen.findByText(/Há itens que precisam ser atualizados/);
+    await screen.findByText(RESUMO);
     expect(posts(fetchMock)).toHaveLength(0);
 
     // Removido o item invalido, o bloqueio some (carrinho vazio).
@@ -424,16 +441,98 @@ describe("rede de seguranca: carrinho salvo conferido contra o cadastro atual", 
     await screen.findByText("Seu orçamento está vazio");
   });
 
+  it("item ja acusado pelo cadastro continua travado quando a conferencia do envio falha (consulta vencida + rede fora)", async () => {
+    // A primeira barreira (item ja marcado ao abrir a pagina) tem que segurar sozinha:
+    // a conferencia de dentro do envio e falha aberta e, sem rede, nao acusa nada.
+    semearCarrinho([item113({ corAcessorio: "Preto" })]);
+    let rede = true;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "POST") return json({ ok: true });
+      void input;
+      if (!rede) throw new TypeError("Failed to fetch");
+      return json({ docs: [doc113] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPagina();
+    await screen.findByText("Squeeze 550 Green Fibras");
+    await screen.findByText(ITEM_TRAVA);
+
+    // Passam 3 minutos (a consulta guardada vence) e a rede cai.
+    const agora = Date.now();
+    const relogio = vi.spyOn(Date, "now").mockReturnValue(agora + 3 * 60 * 1000);
+    rede = false;
+    try {
+      preencherFormulario();
+      enviar();
+      await screen.findByText(RESUMO);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+      expect(push).not.toHaveBeenCalled();
+    } finally {
+      relogio.mockRestore();
+    }
+  });
+
+  // SEGUNDA conferencia (a de dentro do envio): a consulta ao abrir a pagina falhou,
+  // entao nada foi marcado; a do clique responde e tem que barrar sozinha.
+  describe("a consulta ao abrir falhou e a do clique respondeu", () => {
+    const docCopo: DocCadastro = {
+      slug: "copo-200",
+      cores: [{ nome: "Azul" }],
+      coresImpressaoMax: 2,
+      quantidadeMinima: 500,
+    };
+    const copoSalvo = (over: Partial<ItemOrcamento> = {}): Partial<ItemOrcamento> => ({
+      produtoSlug: "copo-200",
+      nome: "Copo 200",
+      corBase: "Azul",
+      qtds: [500],
+      quantidadeMinima: 100,
+      coresImpressao: [1],
+      coresImpressaoMax: 2,
+      ...over,
+    });
+    it.each([
+      ["cor que nao bate com o cadastro", [item113({ corAcessorio: "Preto" })], [doc113], "Squeeze 550 Green Fibras", ITEM_TRAVA],
+      ["quantidade abaixo do minimo atual do cadastro", [copoSalvo({ qtds: [100] })], [docCopo], "Copo 200", /Cada quantidade deve ser no mínimo 500 unidades/],
+      ["faixa sem escolha de impressao depois de sincronizar", [copoSalvo({ coresImpressao: undefined, coresImpressaoMax: undefined })], [docCopo], "Copo 200", /escolha as cores de impressão da faixa de 500 unidades/],
+    ])("%s: nada e enviado", async (_nome, itens, docs, nome, aviso) => {
+      semearCarrinho(itens);
+      let consultas = 0;
+      const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if ((init?.method ?? "GET") === "POST") return json({ ok: true });
+        void input;
+        consultas++;
+        if (consultas === 1) throw new TypeError("Failed to fetch");
+        return json({ docs });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      renderPagina();
+      await screen.findByText(nome);
+      await waitFor(() => expect(consultas).toBe(1));
+      expect(screen.queryByText(ITEM_TRAVA)).toBeNull();
+
+      preencherFormulario();
+      enviar();
+      await screen.findByText(RESUMO);
+      expect(screen.getAllByText(aviso).length).toBeGreaterThan(0);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(consultas).toBe(2);
+      expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+      expect(push).not.toHaveBeenCalled();
+    });
+  });
+
   it("composto sem a cor da tampa (item do adicionar rapido antigo) fica marcado e nao envia", async () => {
     semearCarrinho([item113({ corAcessorio: undefined, rotuloAcessorio: undefined })]);
     const fetchMock = mockFetch({ cadastro: [doc113] });
     renderPagina();
     await screen.findByText("Squeeze 550 Green Fibras");
-    await screen.findByText(/Este item precisa ser atualizado/);
+    await screen.findByText(ITEM_TRAVA);
 
     preencherFormulario();
     enviar();
-    await screen.findByText(/Há itens que precisam ser atualizados/);
+    await screen.findByText(RESUMO);
     expect(posts(fetchMock)).toHaveLength(0);
   });
 
@@ -442,11 +541,11 @@ describe("rede de seguranca: carrinho salvo conferido contra o cadastro atual", 
     const fetchMock = mockFetch({ cadastro: [doc113] });
     renderPagina();
     await screen.findByText("Squeeze 550 Green Fibras");
-    await screen.findByText(/Este item precisa ser atualizado/);
+    await screen.findByText(ITEM_TRAVA);
 
     preencherFormulario();
     enviar();
-    await screen.findByText(/Há itens que precisam ser atualizados/);
+    await screen.findByText(RESUMO);
     expect(posts(fetchMock)).toHaveLength(0);
   });
 
@@ -460,7 +559,7 @@ describe("rede de seguranca: carrinho salvo conferido contra o cadastro atual", 
 
     preencherFormulario();
     enviar();
-    await screen.findByText(/Há itens que precisam ser atualizados/);
+    await screen.findByText(RESUMO);
     expect(posts(fetchMock)).toHaveLength(0);
   });
 
@@ -470,7 +569,7 @@ describe("rede de seguranca: carrinho salvo conferido contra o cadastro atual", 
     renderPagina();
     await screen.findByText("Squeeze 550 Green Fibras");
     await waitFor(() => expect(consultasCadastro(fetchMock)).toHaveLength(1));
-    expect(screen.queryByText(/Este item precisa ser atualizado/)).toBeNull();
+    expect(screen.queryByText(ITEM_TRAVA)).toBeNull();
 
     preencherFormulario();
     enviar();
@@ -493,7 +592,7 @@ describe("rede de seguranca: carrinho salvo conferido contra o cadastro atual", 
     enviar();
 
     await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
-    expect(screen.queryByText(/Este item precisa ser atualizado/)).toBeNull();
+    expect(screen.queryByText(ITEM_TRAVA)).toBeNull();
     await waitFor(() => expect(push).toHaveBeenCalledWith("/orcamento/sucesso"));
   });
 
@@ -518,7 +617,8 @@ describe("rede de seguranca: carrinho salvo conferido contra o cadastro atual", 
 
     preencherFormulario();
     enviar();
-    await screen.findByText(/Escolha o número de cores de impressão de cada faixa marcada/);
+    await screen.findByText(RESUMO);
+    screen.getByText(/escolha as cores de impressão da faixa de 100 unidades/);
     expect(posts(fetchMock)).toHaveLength(0);
 
     // Feita a escolha, o pedido vai com ela.
@@ -555,7 +655,7 @@ describe("rede de seguranca: carrinho salvo conferido contra o cadastro atual", 
 
     preencherFormulario();
     enviar();
-    await screen.findByText(/Revise as quantidades na lista de itens/);
+    await screen.findByText(RESUMO);
     expect(posts(fetchMock)).toHaveLength(0);
   });
 });
@@ -633,5 +733,596 @@ describe("rede de seguranca: produto so Cromia", () => {
     );
     expect(body.itens[0].cromia).toBe(true);
     expect(body.itens[0].coresImpressao).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// AVISOS E ARMADILHAS: ninguem pode achar que enviou sem ter enviado. Todo clique
+// que nao envia mostra o resumo "Seu pedido ainda NAO foi enviado" com o que falta.
+// ---------------------------------------------------------------------------
+describe("avisos de bloqueio: o cliente ve que o pedido NAO foi enviado", () => {
+  const copo = (over: Partial<ItemOrcamento> = {}): Partial<ItemOrcamento> => ({
+    produtoSlug: "copo-200",
+    nome: "Copo 200",
+    corBase: "Azul",
+    codigoSite: "200C",
+    qtds: [100],
+    quantidadeMinima: 100,
+    coresImpressao: [1],
+    coresImpressaoMax: 2,
+    ...over,
+  });
+  const campo = (rotulo: string) => screen.getByLabelText(rotulo) as HTMLInputElement;
+  // Texto do erro ligado ao campo por aria-describedby.
+  const erroDoCampo = (el: HTMLElement) =>
+    document.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent ?? null;
+
+  it("e-mail invalido: texto no campo, aria-invalid, resumo e foco no campo; nada e enviado", async () => {
+    semearCarrinho([copo()]);
+    const fetchMock = mockFetch();
+    renderPagina();
+    await screen.findByText("Copo 200");
+
+    preencherFormulario();
+    fireEvent.change(campo("E-mail corporativo"), { target: { value: "teste@example" } });
+    // Antes do clique nada e acusado.
+    expect(campo("E-mail corporativo").getAttribute("aria-invalid")).toBeNull();
+    enviar();
+
+    const resumo = (await screen.findByText(RESUMO)).closest(".orc-resumo") as HTMLElement;
+    expect(resumo.getAttribute("role")).toBe("alert");
+    const email = campo("E-mail corporativo");
+    expect(email.getAttribute("aria-invalid")).toBe("true");
+    expect(erroDoCampo(email)).toMatch(/Informe um e-mail válido/);
+    // O resumo lista a pendencia com link para o campo.
+    const link = within(resumo).getByRole("link", { name: /Informe um e-mail válido/ });
+    expect(link.getAttribute("href")).toBe("#f-email");
+    expect(within(resumo).getAllByRole("listitem")).toHaveLength(1);
+    // Foco no primeiro (e unico) campo com problema.
+    expect(document.activeElement).toBe(email);
+    expect(posts(fetchMock)).toHaveLength(0);
+
+    // Corrigido o e-mail, o erro some na hora e a pagina lembra de clicar de novo.
+    fireEvent.change(email, { target: { value: "teste@example.invalid" } });
+    expect(screen.queryByText(RESUMO)).toBeNull();
+    expect(campo("E-mail corporativo").getAttribute("aria-invalid")).toBeNull();
+    screen.getByText(/Tudo certo agora/);
+    enviar();
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+  });
+
+  it("WhatsApp vazio: texto no campo e foco nele", async () => {
+    semearCarrinho([copo()]);
+    const fetchMock = mockFetch();
+    renderPagina();
+    await screen.findByText("Copo 200");
+
+    preencherFormulario();
+    fireEvent.change(campo("WhatsApp"), { target: { value: "" } });
+    enviar();
+
+    await screen.findByText(RESUMO);
+    const tel = campo("WhatsApp");
+    expect(tel.getAttribute("aria-invalid")).toBe("true");
+    expect(erroDoCampo(tel)).toMatch(/Informe seu WhatsApp com DDD/);
+    expect(document.activeElement).toBe(tel);
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it("formulario em branco: um texto por campo, o aceite, e o foco vai para o primeiro campo", async () => {
+    semearCarrinho([copo()]);
+    const fetchMock = mockFetch();
+    renderPagina();
+    await screen.findByText("Copo 200");
+    enviar();
+
+    const resumo = (await screen.findByText(RESUMO)).closest(".orc-resumo") as HTMLElement;
+    expect(within(resumo).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Informe seu nome.",
+      "Informe o nome da empresa.",
+      "Informe seu e-mail.",
+      "Informe seu WhatsApp com DDD.",
+      "Marque o aceite da Política de Privacidade.",
+    ]);
+    expect(erroDoCampo(campo("Nome"))).toBe("Informe seu nome.");
+    expect(erroDoCampo(campo("Empresa"))).toBe("Informe o nome da empresa.");
+    expect(document.activeElement).toBe(campo("Nome"));
+    const aceite = screen.getByRole("checkbox");
+    expect(aceite.getAttribute("aria-invalid")).toBe("true");
+    expect(erroDoCampo(aceite)).toMatch(/marque o aceite da Política de Privacidade/);
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it("bloqueio so de item: o foco vai para o resumo, que leva ate a quantidade", async () => {
+    semearCarrinho([copo()]);
+    const fetchMock = mockFetch();
+    renderPagina();
+    await screen.findByText("Copo 200");
+
+    const qtd = campo("Copo 200: quantidade obrigatória");
+    fireEvent.change(qtd, { target: { value: "" } });
+    preencherFormulario();
+    enviar();
+
+    const resumo = (await screen.findByText(RESUMO)).closest(".orc-resumo") as HTMLElement;
+    expect(document.activeElement).toBe(resumo);
+    const link = within(resumo).getByRole("link", {
+      name: "Cód. 200C (Cor azul): informe a quantidade (mínimo de 100 unidades).",
+    });
+    expect(link.getAttribute("href")).toBe(`#${qtd.id}`);
+    fireEvent.click(link);
+    expect(document.activeElement).toBe(qtd);
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it("quantidade vazia nao parece preenchida: o texto de exemplo diz 'mín.'", async () => {
+    semearCarrinho([copo({ quantidadeMinima: 1000, qtds: [1000] })]);
+    mockFetch();
+    renderPagina();
+    await screen.findByText("Copo 200");
+    expect(campo("Copo 200: quantidade obrigatória").placeholder).toBe("mín. 1.000");
+    expect(campo("Copo 200: quantidade opcional 2").placeholder).toBe("Opcional");
+  });
+
+  it("apagar e redigitar a quantidade NAO perde a escolha de impressao, e o pedido vai", async () => {
+    semearCarrinho([copo({ coresImpressao: [2] })]);
+    const fetchMock = mockFetch();
+    renderPagina();
+    await screen.findByText("Copo 200");
+
+    const qtd = campo("Copo 200: quantidade obrigatória");
+    fireEvent.change(qtd, { target: { value: "" } });
+    // Sem quantidade o seletor some da tela.
+    expect(screen.queryByLabelText(/Cores de impressão para/)).toBeNull();
+    for (const v of ["1", "10", "100"]) fireEvent.change(qtd, { target: { value: v } });
+    const seletor = screen.getByLabelText(
+      "Cores de impressão para 100 unidades",
+    ) as HTMLSelectElement;
+    expect(seletor.value).toBe("2");
+
+    preencherFormulario();
+    enviar();
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+    const body = corpoDoPost<{ itens: { quantidade: number; coresImpressao: number | null }[] }>(
+      fetchMock,
+    );
+    expect(body.itens).toHaveLength(1);
+    expect(body.itens[0].quantidade).toBe(100);
+    expect(body.itens[0].coresImpressao).toBe(2);
+  });
+
+  it("faixa vazia com escolha guardada nunca vira linha do pedido", async () => {
+    semearCarrinho([copo({ qtds: [100, 300], coresImpressao: [1, 2] })]);
+    const fetchMock = mockFetch();
+    renderPagina();
+    await screen.findByText("Copo 200");
+    // Apaga a faixa opcional e NAO redigita: a escolha fica guardada, a faixa nao vai.
+    fireEvent.change(campo("Copo 200: quantidade opcional 2"), { target: { value: "" } });
+    preencherFormulario();
+    enviar();
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+    const body = corpoDoPost<{ itens: { quantidade: number; coresImpressao: number | null }[] }>(
+      fetchMock,
+    );
+    expect(body.itens.map((l) => [l.quantidade, l.coresImpressao])).toEqual([[100, 1]]);
+  });
+
+  it("falha do envio diz com todas as letras que o pedido NAO foi enviado", async () => {
+    semearCarrinho([copo()]);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "POST") throw new TypeError("Failed to fetch");
+      void input;
+      return json({ ok: true });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPagina();
+    await screen.findByText("Copo 200");
+    preencherFormulario();
+    enviar();
+    const falha = (await screen.findByText("Seu pedido NÃO foi enviado.")).closest(
+      ".orc-aviso",
+    ) as HTMLElement;
+    expect(falha.getAttribute("role")).toBe("alert");
+    within(falha).getByText(/Não foi possível enviar agora/);
+    within(falha).getByRole("link", { name: "Falar no WhatsApp" });
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  // A trava de cores de impressao tem que barrar o envio SOZINHA, na primeira
+  // barreira: com a consulta do cadastro indisponivel a segunda conferencia nao roda
+  // (falha aberta), entao nada mais seguraria a faixa sem escolha.
+  it.each([
+    ["a consulta rejeita (rede)", "falha" as const],
+    ["a consulta responde sem a lista", undefined],
+  ])("faixa com quantidade e SEM escolha de impressao nao envia quando %s", async (_nome, cadastro) => {
+    semearCarrinho([copo({ coresImpressao: [null] })]);
+    const fetchMock = mockFetch({ cadastro });
+    renderPagina();
+    await screen.findByText("Copo 200");
+    const seletor = screen.getByLabelText("Cores de impressão para 100 unidades") as HTMLSelectElement;
+    expect(seletor.value).toBe("");
+
+    preencherFormulario();
+    enviar();
+    const resumo = (await screen.findByText(RESUMO)).closest(".orc-resumo") as HTMLElement;
+    within(resumo).getByText(/escolha as cores de impressão da faixa de 100 unidades/);
+    // Da tempo de qualquer envio indevido acontecer antes de contar.
+    await waitFor(() => expect(consultasCadastro(fetchMock).length).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(posts(fetchMock)).toHaveLength(0);
+    expect(push).not.toHaveBeenCalled();
+
+    // Feita a escolha, o pedido vai (a trava nao ficou mais rigida do que era).
+    fireEvent.change(seletor, { target: { value: "1" } });
+    enviar();
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+  });
+
+  it("escolha lembrada nao volta em outra faixa: depois de recarregar, a faixa redigitada pede a escolha e nada e enviado", async () => {
+    // Estado gravado por quem tinha 500/300/100 com 1/2/3 cores e apagou a 1a e a 3a.
+    semearCarrinho([copo({ qtds: [0, 300, 0], coresImpressao: [1, 2, 3], coresImpressaoMax: 3 })]);
+    const fetchMock = mockFetch();
+    renderPagina();
+    await screen.findByText("Copo 200");
+    // A faixa de 300 sobe para a 1a posicao com a propria escolha.
+    expect(campo("Copo 200: quantidade obrigatória").value).toBe("300");
+    expect(
+      (screen.getByLabelText("Cores de impressão para 300 unidades") as HTMLSelectElement).value,
+    ).toBe("2");
+
+    fireEvent.change(campo("Copo 200: quantidade opcional 2"), { target: { value: "100" } });
+    const novo = screen.getByLabelText("Cores de impressão para 100 unidades") as HTMLSelectElement;
+    // Nada de "3 cores" ja marcado: a escolha era de outra posicao.
+    expect(novo.value).toBe("");
+
+    preencherFormulario();
+    enviar();
+    await screen.findByText(RESUMO);
+    screen.getByText(/escolha as cores de impressão da faixa de 100 unidades/);
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it("pedido ACEITO continua sendo sucesso quando gravar o retrato do pedido falha (cota do navegador)", async () => {
+    semearCarrinho([copo()]);
+    const fetchMock = mockFetch();
+    renderPagina();
+    await screen.findByText("Copo 200");
+    preencherFormulario();
+    // Retrato antigo de outro pedido: nao pode sobrar para a tela de confirmacao.
+    window.localStorage.setItem("bbbrindes:ultimo-pedido", JSON.stringify({ total: 1 }));
+
+    const original = Storage.prototype.setItem;
+    const espia = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, chave: string, valor: string) {
+        if (chave === "bbbrindes:ultimo-pedido") {
+          throw new DOMException("cota excedida", "QuotaExceededError");
+        }
+        return original.call(this, chave, valor);
+      });
+    try {
+      enviar();
+      await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+      // O backend aceitou: e sucesso, com redirecionamento e carrinho limpo.
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/orcamento/sucesso"));
+      expect(screen.queryByText("Seu pedido NÃO foi enviado.")).toBeNull();
+      await waitFor(() =>
+        expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null")).toEqual([]),
+      );
+      // Sem carrinho nao ha botao para reenviar: nenhum pedido duplicado.
+      expect(screen.queryByRole("button", { name: /Enviar pedido de orçamento/i })).toBeNull();
+      expect(posts(fetchMock)).toHaveLength(1);
+      expect(window.localStorage.getItem("bbbrindes:ultimo-pedido")).toBeNull();
+    } finally {
+      espia.mockRestore();
+    }
+  });
+
+  // Em notebook o formulario preso na rolagem pode ficar mais alto que a tela. As
+  // caixas que aparecem depois do clique ("Tudo certo agora" e a falha do envio)
+  // ficam EMBAIXO do botao, e o formulario passa a se prender pelo pe (classe
+  // .orc-form-pe + a altura livre medida), pra botao e caixa nunca sairem da tela.
+  it("corrigida a pendencia: 'Tudo certo agora' fica embaixo do botao e o formulario se prende pelo pe", async () => {
+    semearCarrinho([copo()]);
+    mockFetch();
+    renderPagina();
+    await screen.findByText("Copo 200");
+    const form = document.querySelector("form.form") as HTMLFormElement;
+    preencherFormulario();
+    fireEvent.change(campo("E-mail corporativo"), { target: { value: "teste@example" } });
+    // Antes do clique o formulario e o de sempre.
+    expect(form.className).toBe("form");
+    enviar();
+    await screen.findByText(RESUMO);
+    // Bloqueado: solto na rolagem, pro resumo do topo poder ser alcancado.
+    expect(form.classList.contains("orc-form-livre")).toBe(true);
+    expect(form.classList.contains("orc-form-pe")).toBe(false);
+
+    fireEvent.change(campo("E-mail corporativo"), { target: { value: "teste@example.invalid" } });
+    const certo = screen.getByText(/Tudo certo agora/).closest(".orc-aviso") as HTMLElement;
+    const botao = screen.getByRole("button", { name: /Enviar pedido de orçamento/i });
+    expect(botao.compareDocumentPosition(certo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // A caixa ocupa o lugar da linha "Seus dados vao so...", que fica guardando o espaco.
+    const linha = form.querySelector(".orc-pe > .secure") as HTMLElement;
+    expect(certo.parentElement).toBe(linha.parentElement);
+    expect(linha.style.visibility).toBe("hidden");
+    expect(form.classList.contains("orc-form-livre")).toBe(false);
+    expect(form.classList.contains("orc-form-pe")).toBe(true);
+    await waitFor(() =>
+      expect(form.style.getPropertyValue("--orc-form-livre")).toMatch(/^-?\d+px$/),
+    );
+    expect(form.style.getPropertyValue("--orc-form-extra")).toMatch(/^\d+px$/);
+
+    // Voltou a ter pendencia: solto de novo, sem a medida.
+    fireEvent.change(campo("E-mail corporativo"), { target: { value: "" } });
+    await screen.findByText(RESUMO);
+    expect(form.classList.contains("orc-form-livre")).toBe(true);
+    expect(form.classList.contains("orc-form-pe")).toBe(false);
+    await waitFor(() => expect(form.style.getPropertyValue("--orc-form-livre")).toBe(""));
+    expect(form.style.getPropertyValue("--orc-form-extra")).toBe("");
+    expect(linha.style.visibility).toBe("");
+  });
+
+  it("falha do envio: a caixa fica embaixo do botao e o formulario se prende pelo pe", async () => {
+    semearCarrinho([copo()]);
+    mockFetch({ post: () => json({ ok: false, erro: "Limite de pedidos atingido." }, 429) });
+    renderPagina();
+    await screen.findByText("Copo 200");
+    preencherFormulario();
+    enviar();
+    const falha = (await screen.findByText("Seu pedido NÃO foi enviado.")).closest(
+      ".orc-aviso",
+    ) as HTMLElement;
+    within(falha).getByText("Limite de pedidos atingido.");
+    const form = document.querySelector("form.form") as HTMLFormElement;
+    const botao = screen.getByRole("button", { name: /Enviar pedido de orçamento/i });
+    expect(botao.compareDocumentPosition(falha) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(form.classList.contains("orc-form-pe")).toBe(true);
+    expect(form.style.getPropertyValue("--orc-form-livre")).toMatch(/^-?\d+px$/);
+    // Com a falha na tela a caixa verde nao aparece junto, e a linha de baixo volta.
+    expect(screen.queryByText(/Tudo certo agora/)).toBeNull();
+    expect((form.querySelector(".orc-pe > .secure") as HTMLElement).style.visibility).toBe("");
+    expect(form.style.getPropertyValue("--orc-form-extra")).toBe("0px");
+  });
+});
+
+describe("carrinho antigo: saida de um clique", () => {
+  const SLUG_113 = "squeeze-550-ml-linha-ecologico-green-fibras-colors";
+  const doc113: DocCadastro = {
+    slug: SLUG_113,
+    cores: [{ nome: "Preto" }, { nome: "Amarelo" }],
+    variacao: {
+      baseNaoPreencher: false,
+      acessorioNaoPreencher: false,
+      coresAcessorio: [{ nome: "Green Fibras Palha" }, { nome: "Green Fibras Azul" }],
+    },
+    coresImpressaoMax: 6,
+    temCromia: null,
+    quantidadeMinima: 100,
+  };
+  const item113 = (over: Partial<ItemOrcamento> = {}): Partial<ItemOrcamento> => ({
+    produtoSlug: SLUG_113,
+    nome: "Squeeze 550 Green Fibras",
+    corBase: "Amarelo",
+    corAcessorio: "Green Fibras Azul",
+    rotuloBase: "Garrafa",
+    rotuloAcessorio: "Tampa",
+    codigoSite: "113GC",
+    qtds: [100],
+    quantidadeMinima: 100,
+    coresImpressao: [1],
+    coresImpressaoMax: 6,
+    temCromia: false,
+    ...over,
+  });
+  // Item salvo pela PDP antiga: tampa com o nome da cor da GARRAFA.
+  const antigo = item113({ corBase: "Preto", corAcessorio: "Preto" });
+
+  it("item antigo + o mesmo produto refeito: o aviso manda remover e um clique libera o envio", async () => {
+    semearCarrinho([antigo, item113()]);
+    const fetchMock = mockFetch({ cadastro: [doc113] });
+    renderPagina();
+    await screen.findAllByText("Squeeze 550 Green Fibras");
+
+    // So o item antigo e marcado, e o texto diz que o produto ja esta refeito na lista.
+    const aviso = (await screen.findByText(ITEM_TRAVA)).closest(".orc-aviso") as HTMLElement;
+    expect(aviso.closest(".oi")?.id).toBe("oi-0");
+    within(aviso).getByText(/O mesmo produto já está na sua lista com as cores certas/);
+    // Com o produto ja refeito nao ha por que mandar pra PDP de novo.
+    expect(within(aviso).queryByRole("link")).toBeNull();
+
+    preencherFormulario();
+    enviar();
+    const resumo = (await screen.findByText(RESUMO)).closest(".orc-resumo") as HTMLElement;
+    const link = within(resumo).getByRole("link", {
+      name: "Cód. 113GC (Garrafa preto · Tampa preto): as cores não batem com o cadastro atual. Remova este item da lista.",
+    });
+    expect(link.getAttribute("href")).toBe("#oi-0-aviso");
+    expect(within(resumo).getAllByRole("listitem")).toHaveLength(1);
+    expect(posts(fetchMock)).toHaveLength(0);
+
+    // UM clique no botao do aviso remove o item antigo.
+    fireEvent.click(within(aviso).getByRole("button", { name: /Remover este item/ }));
+    await waitFor(() => expect(screen.queryByText(ITEM_TRAVA)).toBeNull());
+    expect(screen.queryByText(RESUMO)).toBeNull();
+    screen.getByText(/Tudo certo agora/);
+
+    enviar();
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+    const body = corpoDoPost<{ itens: { corBase?: string; corAcessorio?: string }[] }>(fetchMock);
+    expect(body.itens).toHaveLength(1);
+    expect(body.itens[0].corBase).toBe("Amarelo");
+    expect(body.itens[0].corAcessorio).toBe("Green Fibras Azul");
+  });
+
+  it("item antigo sozinho: o link da PDP ja remove o item (nao sobra item antigo na lista)", async () => {
+    semearCarrinho([antigo]);
+    mockFetch({ cadastro: [doc113] });
+    renderPagina();
+    await screen.findByText("Squeeze 550 Green Fibras");
+    const aviso = (await screen.findByText(ITEM_TRAVA)).closest(".orc-aviso") as HTMLElement;
+    within(aviso).getByText(/Se ainda quiser o produto, escolha as cores de novo/);
+    fireEvent.click(within(aviso).getByRole("link", { name: "Remover e escolher as cores de novo" }));
+    await screen.findByText("Seu orçamento está vazio");
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null")).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// CONTRATO DO CORPO: para as mesmas escolhas, o JSON enviado e IDENTICO (campos,
+// nomes, ordem e valores). Compara o texto cru do corpo, nao o objeto.
+// ---------------------------------------------------------------------------
+describe("corpo do POST nao muda", () => {
+  it("113GC montado pela PDP: corpo cru identico ao de producao", async () => {
+    semearCarrinho([
+      {
+        produtoSlug: "squeeze-550-ml-linha-ecologico-green-fibras-colors",
+        nome: "Squeeze 550 mL - Linha Ecológico Green Fibras Colors",
+        corBase: "Amarelo",
+        corAcessorio: "Green Fibras Azul",
+        rotuloBase: "Garrafa",
+        rotuloAcessorio: "Tampa",
+        qtds: [100],
+        codigoSite: "113GC",
+        quantidadeMinima: 100,
+        coresImpressao: [1],
+        coresImpressaoMax: 6,
+        temCromia: false,
+      },
+    ]);
+    const fetchMock = mockFetch();
+    renderPagina();
+    await screen.findByText("Squeeze 550 mL - Linha Ecológico Green Fibras Colors");
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Teste Automatizado" } });
+    fireEvent.change(screen.getByLabelText("Empresa"), { target: { value: "Teste Interno" } });
+    fireEvent.change(screen.getByLabelText("E-mail corporativo"), {
+      target: { value: "teste@example.invalid" },
+    });
+    fireEvent.change(screen.getByLabelText("WhatsApp"), { target: { value: "11999990000" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    enviar();
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+    // Corpo capturado no site publicado em 21/12/2026 (cenario A do diagnostico).
+    expect(String(posts(fetchMock)[0]?.[1]?.body)).toBe(
+      '{"solicitante":{"nome":"Teste Automatizado","empresa":"Teste Interno","telefone":"(11) 99999-0000","email":"teste@example.invalid"},' +
+        '"itens":[{"produtoSlug":"squeeze-550-ml-linha-ecologico-green-fibras-colors","nome":"Squeeze 550 mL - Linha Ecológico Green Fibras Colors",' +
+        '"cor":"Garrafa amarelo · Tampa green fibras azul","corBase":"Amarelo","corAcessorio":"Green Fibras Azul","quantidade":100,"coresImpressao":1,"cromia":false,"codigoSite":"113GC"}],' +
+        '"consentimento":true,"website":"","utm":{}}',
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// RASCUNHO DO FORMULARIO: nome, empresa, e-mail e WhatsApp sobrevivem a sair e
+// voltar para a /orcamento na mesma aba (sessionStorage). O aceite nunca.
+// ---------------------------------------------------------------------------
+describe("rascunho do formulario na mesma aba", () => {
+  const CHAVE = "bbbrindes:orcamento-form";
+  const item: Partial<ItemOrcamento> = {
+    produtoSlug: "copo-200",
+    nome: "Copo 200",
+    corBase: "Azul",
+    qtds: [100],
+    quantidadeMinima: 100,
+    coresImpressao: [1],
+    coresImpressaoMax: 2,
+  };
+  const valor = (rotulo: string) => (screen.getByLabelText(rotulo) as HTMLInputElement).value;
+
+  it("sair e voltar mantem os 4 campos; o aceite volta DESMARCADO e nao e guardado", async () => {
+    semearCarrinho([item]);
+    mockFetch();
+    const primeira = renderPagina();
+    await screen.findByText("Copo 200");
+    preencherFormulario();
+    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
+
+    // So os 4 campos vao para o sessionStorage (nem aceite, nem honeypot); nada no localStorage.
+    const salvo = JSON.parse(window.sessionStorage.getItem(CHAVE) ?? "null") as Record<string, unknown>;
+    expect(Object.keys(salvo).sort()).toEqual(["email", "empresa", "nome", "telefone"]);
+    expect(window.localStorage.getItem(CHAVE)).toBeNull();
+
+    // Sai da pagina (desmonta) e volta (monta de novo), como ir ate a PDP e voltar.
+    primeira.unmount();
+    renderPagina();
+    await screen.findByText("Copo 200");
+    await waitFor(() => expect(valor("Nome")).toBe("Fulano"));
+    expect(valor("Empresa")).toBe("ACME");
+    expect(valor("E-mail corporativo")).toBe("a@b.co");
+    expect(valor("WhatsApp")).toBe("(11) 99999-8888");
+    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+    // Voltar com os dados nao acusa nada antes de um clique.
+    expect(screen.queryByText(RESUMO)).toBeNull();
+  });
+
+  it("sem o aceite marcado de novo o envio continua travado", async () => {
+    semearCarrinho([item]);
+    const fetchMock = mockFetch();
+    const primeira = renderPagina();
+    await screen.findByText("Copo 200");
+    preencherFormulario();
+    primeira.unmount();
+    renderPagina();
+    await screen.findByText("Copo 200");
+    await waitFor(() => expect(valor("Nome")).toBe("Fulano"));
+    enviar();
+    const resumo = (await screen.findByText(RESUMO)).closest(".orc-resumo") as HTMLElement;
+    expect(within(resumo).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Marque o aceite da Política de Privacidade.",
+    ]);
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it("pedido enviado com sucesso apaga o rascunho", async () => {
+    semearCarrinho([item]);
+    const fetchMock = mockFetch();
+    renderPagina();
+    await screen.findByText("Copo 200");
+    preencherFormulario();
+    expect(window.sessionStorage.getItem(CHAVE)).not.toBeNull();
+    enviar();
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/orcamento/sucesso"));
+    expect(window.sessionStorage.getItem(CHAVE)).toBeNull();
+  });
+
+  it("corpo do POST depois de sair e voltar e IDENTICO ao de quem nunca saiu (mesma ordem de campos)", async () => {
+    const corpoCru = async (sairEVoltar: boolean) => {
+      window.localStorage.clear();
+      window.sessionStorage.clear();
+      semearCarrinho([item]);
+      const fetchMock = mockFetch();
+      let tela = renderPagina();
+      await screen.findByText("Copo 200");
+      preencherFormulario();
+      if (sairEVoltar) {
+        tela.unmount();
+        tela = renderPagina();
+        await screen.findByText("Copo 200");
+        await waitFor(() => expect(valor("Nome")).toBe("Fulano"));
+        fireEvent.click(screen.getByRole("checkbox"));
+      }
+      enviar();
+      await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+      const corpo = String(posts(fetchMock)[0]?.[1]?.body);
+      tela.unmount();
+      return corpo;
+    };
+    const direto = await corpoCru(false);
+    const voltando = await corpoCru(true);
+    expect(voltando).toBe(direto);
+    expect(direto.startsWith('{"solicitante":{"nome":"Fulano","empresa":"ACME","telefone":"(11) 99999-8888","email":"a@b.co"},"itens":[')).toBe(true);
+  });
+
+  it("envio que falha mantem o rascunho", async () => {
+    semearCarrinho([item]);
+    const fetchMock = mockFetch({ post: () => json({ ok: false, erro: "Tente de novo." }, 502) });
+    renderPagina();
+    await screen.findByText("Copo 200");
+    preencherFormulario();
+    enviar();
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+    await screen.findByText("Tente de novo.");
+    expect(window.sessionStorage.getItem(CHAVE)).not.toBeNull();
   });
 });

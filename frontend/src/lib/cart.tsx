@@ -170,25 +170,47 @@ export function normalizarItem(raw: ItemLegado): ItemOrcamento {
     : typeof raw.quantidade === "number"
       ? [raw.quantidade]
       : [];
-  // Guarda o indice ORIGINAL de cada faixa positiva, pra alinhar coresImpressao ao
-  // compactar/truncar qtds (o array de cores segue o mesmo filtro das quantidades).
-  const pares = qtdsBrutas
-    .map((n) => Math.trunc(Number(n)))
-    .map((n, i) => ({ n, i }))
-    .filter(({ n }) => Number.isFinite(n) && n > 0)
-    .slice(0, 3);
-  const qtds = pares.map(({ n }) => n);
   const coresImpressaoMax =
     typeof raw.coresImpressaoMax === "number" && raw.coresImpressaoMax >= 0
       ? Math.trunc(raw.coresImpressaoMax)
       : 0;
+  const temCromia = raw.temCromia === true;
+  const ciBruto = Array.isArray(raw.coresImpressao) ? raw.coresImpressao : [];
+  // Guarda o indice ORIGINAL de cada faixa, pra alinhar coresImpressao ao
+  // compactar/truncar qtds (o array de cores segue o mesmo filtro das quantidades).
+  // Quantidade invalida (texto, negativa, NaN) conta como 0 (faixa sem quantidade).
+  const brutas = qtdsBrutas
+    .map((n) => Math.trunc(Number(n)))
+    .map((n, i) => ({ n: Number.isFinite(n) && n > 0 ? n : 0, i }));
+  // FAIXA LEMBRADA: sem quantidade, mas com a escolha de impressao salva. E o caso de
+  // quem apagou o campo de quantidade pra redigitar (alterarQuantidade guarda a
+  // escolha). So Cromia nao precisa lembrar nada: a Cromia vale sempre.
+  const lembrada = ({ n, i }: { n: number; i: number }) =>
+    n === 0 &&
+    !ehSoCromia({ coresImpressaoMax, temCromia }) &&
+    sanearEscolhaImpressao(ciBruto[i], coresImpressaoMax, temCromia) !== null;
+  // Regra de sempre: so entram as faixas COM quantidade, compactadas e no maximo 3
+  // (cada uma leva a propria escolha junto).
+  const positivas = brutas.filter(({ n }) => n > 0).slice(0, 3);
+  // A escolha lembrada so pode voltar na MESMA posicao de faixa em que foi feita. Se a
+  // compactacao mudou alguma faixa de lugar (havia faixa vazia antes de uma com
+  // quantidade), nenhuma faixa vazia e mantida: quem digitar ali de novo escolhe a
+  // impressao de novo. Mandar ao CRM uma escolha que o cliente fez para OUTRA faixa e
+  // pior do que pedir a escolha outra vez.
+  const semDeslocamento = positivas.every(({ i }, k) => i === k);
+  // Sem deslocamento, as faixas vazias logo depois das com quantidade ficam (ate a
+  // ultima LEMBRADA, dentro das 3 posicoes), cada uma na posicao original, pra escolha
+  // voltar quando o cliente redigitar a quantidade mesmo depois de recarregar a
+  // pagina. Faixa vazia nunca e enviada (o envio so monta linha com quantidade > 0).
+  const vazias = semDeslocamento ? brutas.slice(positivas.length, 3) : [];
+  const ultimaLembrada = vazias.reduce((u, p, k) => (lembrada(p) ? k : u), -1);
+  const pares = [...positivas, ...vazias.slice(0, ultimaLembrada + 1)];
+  const qtds = pares.map(({ n }) => n);
   // Alinha coresImpressao a qtds: para cada faixa mantida, preserva a escolha salva
   // (inteiro 0..max) ou cai em null (nao escolhido). Item legado (sem o campo) vira
   // tudo null; com max 0 isso nao trava nada (coresImprEfetiva devolve 0). O
   // sentinela CROMIA passa intacto SO quando o produto/item tem Cromia; e produto SO
   // CROMIA grava CROMIA em toda faixa (ver sanearEscolhaImpressao).
-  const temCromia = raw.temCromia === true;
-  const ciBruto = Array.isArray(raw.coresImpressao) ? raw.coresImpressao : [];
   const coresImpressao = pares.map(({ i }) =>
     sanearEscolhaImpressao(ciBruto[i], coresImpressaoMax, temCromia),
   );
@@ -266,14 +288,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const ci = (it.coresImpressao ?? []).slice(0, 3);
         while (qtds.length <= slot && qtds.length < 3) qtds.push(0);
         qtds[slot] = Math.max(0, Math.trunc(Number.isFinite(quantidade) ? quantidade : 0));
-        // Mantem coresImpressao alinhado a qtds: faixa nova nasce sem escolha (null);
-        // faixa zerada perde a escolha (volta a null). So a VISIBILIDADE muda; a
-        // escolha de uma faixa que continua com quantidade e preservada.
+        // Mantem coresImpressao alinhado a qtds: faixa nova nasce sem escolha (null).
+        // Faixa ZERADA GUARDA a escolha: quem apaga o campo pra redigitar a quantidade
+        // passa por 0 no meio do caminho e nao pode perder, sem aviso, o que ja tinha
+        // escolhido. Enquanto a faixa esta sem quantidade a escolha fica so guardada:
+        // o seletor some da tela e a faixa nao e validada nem enviada (tudo isso olha
+        // quantidade > 0).
         while (ci.length < qtds.length) ci.push(null);
         ci.length = qtds.length;
-        if (qtds[slot] === 0) ci[slot] = null;
-        // So Cromia: faixa com quantidade ja nasce com a unica escolha possivel.
-        else if (ehSoCromia(it)) ci[slot] = CROMIA;
+        // So Cromia: faixa com quantidade ja nasce com a unica escolha possivel (e a
+        // faixa zerada volta a null, como sempre: nao ha escolha a guardar).
+        if (ehSoCromia(it)) ci[slot] = qtds[slot] > 0 ? CROMIA : null;
         return { ...it, qtds, coresImpressao: ci };
       }),
     );

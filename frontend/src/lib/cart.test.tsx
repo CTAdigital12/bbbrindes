@@ -211,16 +211,193 @@ describe("cores de impressao por faixa", () => {
     expect(result.current.itens[0].coresImpressao?.[0]).toBe(0);
   });
 
-  it("alterarQuantidade zera a escolha de uma faixa esvaziada", () => {
+  it("alterarQuantidade GUARDA a escolha de uma faixa esvaziada (apagar pra redigitar)", () => {
     const { result } = montar();
     act(() =>
       result.current.adicionar(item({ qtds: [500, 1000], coresImpressaoMax: 3, coresImpressao: [1, 2] })),
     );
-    // Esvazia a 2a faixa: a escolha dela volta a null (faixa sem quantidade).
+    // Esvazia a 2a faixa (o campo passa por 0 quando o cliente apaga pra redigitar):
+    // a escolha dela fica guardada, e a faixa segue sem quantidade.
     act(() => result.current.alterarQuantidade(0, 1, 0));
-    expect(result.current.itens[0].coresImpressao?.[1]).toBeNull();
-    // A 1a faixa preserva a escolha.
-    expect(result.current.itens[0].coresImpressao?.[0]).toBe(1);
+    expect(result.current.itens[0].qtds).toEqual([500, 0]);
+    expect(result.current.itens[0].coresImpressao).toEqual([1, 2]);
+    // Redigitou: a escolha volta junto, sem precisar escolher de novo.
+    act(() => result.current.alterarQuantidade(0, 1, 800));
+    expect(result.current.itens[0].qtds).toEqual([500, 800]);
+    expect(coresImprEfetiva(result.current.itens[0], 1)).toBe(2);
+  });
+
+  it("apagar e redigitar a UNICA faixa nao perde a escolha de impressao", () => {
+    const { result } = montar();
+    act(() => result.current.adicionar(item({ qtds: [100], coresImpressaoMax: 6, coresImpressao: [1] })));
+    // Digitacao real: apaga tudo (0) e digita 1, 10, 100.
+    for (const q of [0, 1, 10, 100]) act(() => result.current.alterarQuantidade(0, 0, q));
+    expect(result.current.itens[0].qtds).toEqual([100]);
+    expect(result.current.itens[0].coresImpressao).toEqual([1]);
+  });
+
+  it("faixa que NUNCA teve escolha continua sem escolha depois de redigitar", () => {
+    const { result } = montar();
+    act(() => result.current.adicionar(item({ qtds: [100], coresImpressaoMax: 6 })));
+    for (const q of [0, 100]) act(() => result.current.alterarQuantidade(0, 0, q));
+    expect(result.current.itens[0].coresImpressao).toEqual([null]);
+    expect(coresImprEfetiva(result.current.itens[0], 0)).toBeNull();
+  });
+
+  it("a escolha guardada sobrevive a recarregar a pagina com o campo ainda vazio", () => {
+    const { result, unmount } = montar();
+    act(() => result.current.adicionar(item({ qtds: [100], coresImpressaoMax: 6, coresImpressao: [3] })));
+    act(() => result.current.alterarQuantidade(0, 0, 0));
+    unmount();
+    // Nova montagem = recarga: le do localStorage e passa pelo normalizarItem.
+    const { result: r2 } = montar();
+    expect(r2.current.itens[0].qtds).toEqual([0]);
+    expect(r2.current.itens[0].coresImpressao).toEqual([3]);
+    act(() => r2.current.alterarQuantidade(0, 0, 250));
+    expect(coresImprEfetiva(r2.current.itens[0], 0)).toBe(3);
+  });
+
+  it("normalizarItem: faixa vazia so fica quando guarda escolha e vem depois da ultima com quantidade", () => {
+    const base = { produtoSlug: "p", nome: "P", coresImpressaoMax: 3 };
+    // Faixa vazia NO FIM com escolha guardada: fica, na mesma posicao.
+    let n = normalizarItem({ ...base, qtds: [500, 0], coresImpressao: [1, 2] });
+    expect(n.qtds).toEqual([500, 0]);
+    expect(n.coresImpressao).toEqual([1, 2]);
+    // Vazia sem escolha entre a ultima com quantidade e a lembrada: fica pra manter a posicao.
+    n = normalizarItem({ ...base, qtds: [500, 0, 0], coresImpressao: [1, null, 2] });
+    expect(n.qtds).toEqual([500, 0, 0]);
+    expect(n.coresImpressao).toEqual([1, null, 2]);
+    // Vazia no fim SEM escolha: sai, como sempre.
+    n = normalizarItem({ ...base, qtds: [500, 0], coresImpressao: [1, null] });
+    expect(n.qtds).toEqual([500]);
+    expect(n.coresImpressao).toEqual([1]);
+    // Vazia ANTES de uma faixa com quantidade: compactada como sempre (a escolha dela sai).
+    n = normalizarItem({ ...base, qtds: [0, 500], coresImpressao: [1, 2] });
+    expect(n.qtds).toEqual([500]);
+    expect(n.coresImpressao).toEqual([2]);
+    // Escolha guardada invalida (acima do max) nao segura a faixa vazia.
+    n = normalizarItem({ ...base, qtds: [500, 0], coresImpressao: [1, 9] });
+    expect(n.qtds).toEqual([500]);
+    // Nunca passa de 3 faixas.
+    n = normalizarItem({ ...base, qtds: [500, 600, 700, 0], coresImpressao: [1, 1, 1, 2] });
+    expect(n.qtds).toEqual([500, 600, 700]);
+    // So Cromia nao guarda faixa vazia (a Cromia vale sempre, nao ha o que lembrar).
+    n = normalizarItem({ produtoSlug: "p", nome: "P", coresImpressaoMax: 0, temCromia: true, qtds: [500, 0], coresImpressao: [CROMIA, CROMIA] });
+    expect(n.qtds).toEqual([500]);
+  });
+
+  it("escolha lembrada NUNCA volta em faixa de outra posicao (apaga a 1a e a 3a, recarrega, digita na 2a)", () => {
+    const { result, unmount } = montar();
+    act(() =>
+      result.current.adicionar(
+        item({ qtds: [500, 300, 100], coresImpressaoMax: 3, coresImpressao: [1, 2, 3] }),
+      ),
+    );
+    act(() => result.current.alterarQuantidade(0, 0, 0));
+    act(() => result.current.alterarQuantidade(0, 2, 0));
+    unmount();
+    // Recarga: a faixa de 300 sobe para a 1a posicao levando a PROPRIA escolha (2). A
+    // faixa vazia que guardava "3 cores" mudaria de posicao, entao nao e mantida.
+    const { result: r2 } = montar();
+    expect(r2.current.itens[0].qtds).toEqual([300]);
+    expect(r2.current.itens[0].coresImpressao).toEqual([2]);
+    // Digitar 100 na 2a faixa pede a escolha de novo: nada de "3 cores" ja marcado.
+    act(() => r2.current.alterarQuantidade(0, 1, 100));
+    expect(r2.current.itens[0].qtds).toEqual([300, 100]);
+    expect(r2.current.itens[0].coresImpressao).toEqual([2, null]);
+    expect(coresImprEfetiva(r2.current.itens[0], 1)).toBeNull();
+  });
+
+  it("apagar e redigitar na MESMA faixa mantem a escolha, com e sem recarregar (3 faixas)", () => {
+    const tres = () => item({ qtds: [500, 300, 100], coresImpressaoMax: 3, coresImpressao: [1, 2, 3] });
+    // Sem recarregar: faixa do meio.
+    const a = montar();
+    act(() => a.result.current.adicionar(tres()));
+    act(() => a.result.current.alterarQuantidade(0, 1, 0));
+    act(() => a.result.current.alterarQuantidade(0, 1, 350));
+    expect(a.result.current.itens[0].qtds).toEqual([500, 350, 100]);
+    expect(a.result.current.itens[0].coresImpressao).toEqual([1, 2, 3]);
+    // Recarregando com a ULTIMA faixa vazia: as posicoes nao mudam, a escolha volta.
+    act(() => a.result.current.alterarQuantidade(0, 2, 0));
+    a.unmount();
+    const b = montar();
+    expect(b.result.current.itens[0].qtds).toEqual([500, 350, 0]);
+    expect(b.result.current.itens[0].coresImpressao).toEqual([1, 2, 3]);
+    act(() => b.result.current.alterarQuantidade(0, 2, 120));
+    expect(b.result.current.itens[0].qtds).toEqual([500, 350, 120]);
+    expect(coresImprEfetiva(b.result.current.itens[0], 2)).toBe(3);
+  });
+
+  it("normalizarItem: se a compactacao desloca alguma faixa, nenhuma faixa vazia e mantida", () => {
+    const base = { produtoSlug: "p", nome: "P", coresImpressaoMax: 3 };
+    // Vazia no inicio E no fim: a de 300 sobe; a vazia do fim trocaria de posicao.
+    let n = normalizarItem({ ...base, qtds: [0, 300, 0], coresImpressao: [1, 2, 3] });
+    expect(n.qtds).toEqual([300]);
+    expect(n.coresImpressao).toEqual([2]);
+    // Vazia no meio: a faixa de 100 sobe levando a propria escolha (regra de sempre).
+    n = normalizarItem({ ...base, qtds: [500, 0, 100], coresImpressao: [1, 2, 3] });
+    expect(n.qtds).toEqual([500, 100]);
+    expect(n.coresImpressao).toEqual([1, 3]);
+    // Mais de 3 posicoes no dado cru: a escolha da 4a posicao nao entra em lugar nenhum.
+    n = normalizarItem({ ...base, qtds: [500, 0, 0, 0], coresImpressao: [1, null, null, 2] });
+    expect(n.qtds).toEqual([500]);
+    expect(n.coresImpressao).toEqual([1]);
+  });
+
+  it("normalizarItem e idempotente e nunca muda as faixas COM quantidade (ate 5 posicoes no dado cru)", () => {
+    // Regra antiga (a da master) para as faixas com quantidade: filtra as positivas,
+    // corta em 3 e leva a escolha saneada de cada uma. E o que vira linha do pedido.
+    const linhasAntigas = (qtds: number[], ci: (number | null)[], max: number, cromia: boolean) =>
+      qtds
+        .map((n, i) => ({ n, i }))
+        .filter(({ n }) => n > 0)
+        .slice(0, 3)
+        .map(({ n, i }) => [n, sanearEscolhaImpressao(ci[i], max, cromia)]);
+    const configs = [
+      { coresImpressaoMax: 3, temCromia: false },
+      { coresImpressaoMax: 3, temCromia: true },
+      { coresImpressaoMax: 0, temCromia: true },
+      { coresImpressaoMax: 0, temCromia: false },
+    ];
+    const valoresQ = [0, 100];
+    const valoresC: (number | null)[] = [null, 2, CROMIA];
+    let casos = 0;
+    for (const cfg of configs) {
+      for (let len = 0; len <= 5; len++) {
+        const total = Math.pow(valoresQ.length * valoresC.length, len);
+        for (let cod = 0; cod < total; cod++) {
+          const qtds: number[] = [];
+          const ci: (number | null)[] = [];
+          let resto = cod;
+          for (let p = 0; p < len; p++) {
+            const d = resto % (valoresQ.length * valoresC.length);
+            resto = Math.floor(resto / (valoresQ.length * valoresC.length));
+            qtds.push(valoresQ[d % valoresQ.length]);
+            ci.push(valoresC[Math.floor(d / valoresQ.length)]);
+          }
+          const um = normalizarItem({ produtoSlug: "p", nome: "P", ...cfg, qtds, coresImpressao: ci });
+          const dois = normalizarItem(um);
+          expect(dois).toEqual(um);
+          expect(um.qtds.length).toBeLessThanOrEqual(3);
+          expect(um.coresImpressao).toHaveLength(um.qtds.length);
+          const linhas = um.qtds
+            .map((n, i) => [n, um.coresImpressao?.[i] ?? null])
+            .filter(([n]) => (n as number) > 0);
+          expect(linhas).toEqual(linhasAntigas(qtds, ci, cfg.coresImpressaoMax, cfg.temCromia));
+          // Faixa vazia mantida fica SEMPRE na posicao original, com a escolha que foi
+          // feita naquela mesma posicao (nunca a de outra faixa).
+          um.qtds.forEach((n, i) => {
+            if (n !== 0) return;
+            expect(qtds[i]).toBe(0);
+            expect(um.coresImpressao?.[i]).toBe(
+              sanearEscolhaImpressao(ci[i], cfg.coresImpressaoMax, cfg.temCromia),
+            );
+          });
+          casos++;
+        }
+      }
+    }
+    expect(casos).toBe(4 * (1 + 6 + 36 + 216 + 1296 + 7776));
   });
 
   it("rotuloCoresImpr: 0 = sem impressao, 1 = 1 cor, N = N cores, null = vazio", () => {
